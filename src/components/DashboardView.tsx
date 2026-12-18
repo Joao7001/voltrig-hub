@@ -1,8 +1,10 @@
 import {
+  Check,
+  Cpu,
   Flame,
-  Gamepad2,
   HardDrive,
   MemoryStick,
+  Play,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -19,6 +21,16 @@ interface Props {
   onNavigate: (tab: HubTab) => void;
   onQuickOptimizeRam: () => void;
   optimizingRam: boolean;
+}
+
+function getGameCoverUrl(game: InstalledApp): string | null {
+  if (game.id.startsWith('steam-')) {
+    const appid = game.id.replace('steam-', '');
+    if (/^\d+$/.test(appid)) {
+      return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
+    }
+  }
+  return null;
 }
 
 export function DashboardView({
@@ -38,197 +50,228 @@ export function DashboardView({
     ? Math.max(0, telemetry.ram_total_gb - telemetry.ram_used_gb).toFixed(1)
     : '—';
 
-  const pts = ramHistory.length > 1 ? ramHistory : [50, 50];
-  const sparkCoords = pts
-    .map((v, i) => {
-      const x = (i / Math.max(1, pts.length - 1)) * 200;
-      const y = 32 - (Math.min(100, Math.max(0, v)) / 100) * 26 - 3;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const pts = ramHistory.length > 1 ? ramHistory : [45, 46];
+  const coords = pts.map((v, i) => {
+    const x = (i / Math.max(1, pts.length - 1)) * 200;
+    const y = 34 - (Math.min(100, Math.max(0, v)) / 100) * 28 - 3;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const linePath = `M ${coords.join(' L ')}`;
+  const areaPath = `${linePath} L 200,34 L 0,34 Z`;
 
   return (
-    <div className="space-y-5">
-      {/* Top Row: Prominent GAME BOOST + Rig Status */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <button
-          onClick={onQuickOptimizeRam}
-          disabled={optimizingRam}
-          className="group flex items-center justify-between rounded-xl bg-[#B6F500] px-6 py-5 text-left text-[#090B0E] transition hover:bg-[#c8ff26] disabled:opacity-60 lg:col-span-6 cursor-pointer"
-        >
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#090B0E]/15">
-              <Zap className="h-6 w-6 fill-current" />
-            </div>
-            <div>
-              <div className="font-display text-xl font-extrabold tracking-wide">
-                {optimizingRam ? 'OTIMIZANDO MEMÓRIA...' : 'GAME BOOST'}
+    <div className="space-y-6">
+      {/* Hero Row matching V2 Reference: Centered GAME BOOST + Rig Status */}
+      <div className="mx-auto flex max-w-4xl flex-col items-stretch justify-center gap-4 md:flex-row">
+        <div className="flex flex-1 flex-col items-center">
+          <button
+            onClick={onQuickOptimizeRam}
+            disabled={optimizingRam}
+            className="flex w-full flex-1 items-center justify-center gap-4 rounded-xl bg-[#B6F500] px-7 py-5 text-[#090B0E] shadow-[0_0_32px_rgba(182,245,0,0.22)] transition hover:bg-[#c6ff1a] disabled:opacity-60 cursor-pointer"
+          >
+            <Zap className="h-7 w-7 fill-current shrink-0" />
+            <div className="text-left">
+              <div className="font-display text-2xl font-extrabold tracking-wide leading-none">
+                {optimizingRam ? 'OTIMIZANDO...' : 'GAME BOOST'}
               </div>
-              <div className="text-xs font-semibold text-[#090B0E]/75">
-                Liberar RAM ociosa e preparar o PC para jogar
+              <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-[#090B0E]/75">
+                {optimizingRam ? 'Liberando memória RAM' : 'Sistema pronto para otimizar'}
               </div>
             </div>
+          </button>
+          <div className="font-mono-tech mt-2 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+            OTIMIZAR AGORA • LIBERAR RAM OCIOSA
           </div>
-          <div className="text-right">
-            <div className="font-mono-tech text-xl font-extrabold">{freeRamGb} GB</div>
-            <div className="text-[11px] font-bold uppercase opacity-75">RAM Livre</div>
-          </div>
-        </button>
+        </div>
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl border border-[#202632] bg-[#11141A] px-5 py-4 lg:col-span-6">
-          <div>
-            <div className="text-[11px] text-zinc-500">Processador</div>
-            <div className="truncate text-xs font-semibold text-white">
-              {telemetry?.cpu_brand ?? 'Detectando...'}
-            </div>
+        <div className="flex flex-1 flex-col justify-between rounded-xl border border-[#222834] bg-[#13171F] px-5 py-4 text-xs">
+          <div className="flex items-center justify-between py-1">
+            <span className="flex items-center gap-2 text-zinc-400">
+              <Cpu className="h-3.5 w-3.5 text-zinc-500" />
+              Status do Rig:
+            </span>
+            <span className="font-mono-tech font-bold text-[#B6F500]">OTIMIZADO</span>
           </div>
-          <div>
-            <div className="text-[11px] text-zinc-500">Placa de Vídeo</div>
-            <div className="truncate text-xs font-semibold text-white">
-              {telemetry?.gpu?.name ?? 'GPU Integrada'}
-            </div>
+          <div className="flex items-center justify-between border-t border-[#1D232E] py-1">
+            <span className="flex items-center gap-2 text-zinc-400">
+              <MemoryStick className="h-3.5 w-3.5 text-zinc-500" />
+              RAM Livre:
+            </span>
+            <span className="font-mono-tech font-bold text-white">{freeRamGb} GB</span>
           </div>
-          <div>
-            <div className="text-[11px] text-zinc-500">Sistema</div>
-            <div className="truncate text-xs font-semibold text-zinc-300">
-              {telemetry?.os_name ?? '—'}
-            </div>
+          <div className="flex items-center justify-between border-t border-[#1D232E] py-1">
+            <span className="text-zinc-400">Processador:</span>
+            <span className="max-w-[200px] truncate font-semibold text-zinc-200">
+              {telemetry?.cpu_brand ?? '—'}
+            </span>
           </div>
-          <div>
-            <div className="text-[11px] text-zinc-500">Status Térmico</div>
-            <div className="font-mono-tech text-xs font-bold text-[#B6F500]">
-              {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C • ${maxTemp >= 80 ? 'Quente' : 'Estável'}` : 'Estável'}
-            </div>
+          <div className="flex items-center justify-between border-t border-[#1D232E] py-1">
+            <span className="text-zinc-400">Placa de Vídeo:</span>
+            <span className="max-w-[200px] truncate font-semibold text-[#B6F500]">
+              {telemetry?.gpu?.name ?? 'Integrada'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Middle Section: My Games Grid (Steam / Epic / Riot) */}
+      {/* MY GAMES — Vertical Poster Cards (matching V2 Reference) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Gamepad2 className="h-4 w-4 text-[#B6F500]" />
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-zinc-200">
-              Meus Jogos Detectados ({games.length})
-            </h2>
-          </div>
+          <h2 className="font-display text-xs font-bold uppercase tracking-widest text-zinc-300">
+            MEUS JOGOS ({games.length})
+          </h2>
           <button
             onClick={() => onNavigate('apps')}
             className="text-xs font-semibold text-[#B6F500] hover:underline cursor-pointer"
           >
-            Gerenciar jogos & {appsCount} apps →
+            Ver todos ({games.length} jogos & {appsCount} apps) →
           </button>
         </div>
 
         {games.length === 0 ? (
-          <div className="rounded-xl border border-[#202632] bg-[#11141A] p-6 text-center text-sm text-zinc-400">
-            Nenhum jogo detectado ainda. Clique em <strong>Jogos & Apps</strong> para ver todos os programas instalados.
+          <div className="rounded-xl border border-[#202632] bg-[#12161D] p-6 text-center text-sm text-zinc-400">
+            Nenhum jogo detectado ainda. Abra <strong>Jogos</strong> no menu superior para gerenciar seus aplicativos.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {games.slice(0, 8).map((game) => (
-              <div
-                key={game.id}
-                onClick={() => onNavigate('apps')}
-                className="group cursor-pointer rounded-xl border border-[#202632] bg-[#12161D] p-4 transition hover:border-[#B6F500]/50 hover:bg-[#171C26]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="rounded bg-[#B6F500]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[#B6F500]">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+            {games.slice(0, 6).map((game) => {
+              const coverUrl = getGameCoverUrl(game);
+              return (
+                <div
+                  key={game.id}
+                  onClick={() => onNavigate('apps')}
+                  className="group relative aspect-[3/4] cursor-pointer overflow-hidden rounded-xl border border-[#242B38] bg-[#131821] transition hover:-translate-y-0.5 hover:border-[#B6F500]/60"
+                >
+                  {/* Poster Artwork or Sleek Fallback */}
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt={game.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : null}
+
+                  {/* Subtle dark bottom gradient for text legibility */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090B0E] via-[#090B0E]/35 to-transparent" />
+
+                  {/* Top-right Badge */}
+                  <div className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#B6F500] px-2 py-0.5 text-[9px] font-extrabold uppercase text-[#090B0E] shadow">
+                    <Check className="h-2.5 w-2.5 stroke-[3]" />
                     {game.source}
-                  </span>
-                  <span className="font-mono-tech text-xs font-semibold text-zinc-400">
-                    {game.size_mb > 0 ? formatMb(game.size_mb) : '—'}
-                  </span>
+                  </div>
+
+                  {/* Center fallback title if no cover image */}
+                  {!coverUrl && (
+                    <div className="absolute inset-x-3 top-1/3 text-center font-display text-base font-bold text-zinc-200">
+                      {game.name}
+                    </div>
+                  )}
+
+                  {/* Bottom Bar */}
+                  <div className="absolute inset-x-0 bottom-0 p-2.5">
+                    <div className="mb-1.5 inline-block rounded bg-[#090B0E]/85 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-white backdrop-blur-sm">
+                      {game.size_mb > 0 ? formatMb(game.size_mb) : game.publisher}
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 rounded-md bg-[#12161E]/95 px-2 py-1.5 backdrop-blur-sm">
+                      <span className="truncate text-[11px] font-bold text-[#B6F500]">
+                        {game.name}
+                      </span>
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#232A36] text-zinc-200 group-hover:bg-[#B6F500] group-hover:text-[#090B0E]">
+                        <Play className="h-2.5 w-2.5 fill-current" />
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-3 truncate font-display text-base font-bold text-white group-hover:text-[#B6F500]">
-                  {game.name}
-                </div>
-                <div className="mt-1 truncate text-[11px] text-zinc-500">
-                  {game.publisher}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Bottom Row: 4 Compact Utility Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-xs font-bold uppercase text-zinc-300">Limpeza Rápida</span>
-            <Trash2 className="h-4 w-4 text-[#B6F500]" />
-          </div>
-          <div className="my-2">
-            <div className="font-mono-tech text-lg font-bold text-white">{formatBytes(totalJunkBytes)}</div>
-            <div className="text-[11px] text-zinc-500">Lixo temporário seguro</div>
+      {/* Bottom 4 Utility Cards (matching V2 Reference) */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="flex items-center justify-between rounded-xl border border-[#222834] bg-[#13171F] p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-display text-xs font-bold uppercase text-white">
+              <Trash2 className="h-4 w-4 text-[#B6F500]" />
+              SYSTEM CLEANER
+            </div>
+            <div className="font-mono-tech text-xs font-semibold text-zinc-300">
+              {formatBytes(totalJunkBytes)} detectados
+            </div>
+            <div className="text-[11px] text-zinc-500">Caches seguros</div>
           </div>
           <button
             onClick={() => onNavigate('cleaner')}
-            className="w-full rounded-md border border-[#2A3241] bg-[#161A22] py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#B6F500]/50 hover:text-white cursor-pointer"
+            className="shrink-0 rounded-md border border-[#2C3444] bg-[#1A202B] px-3 py-1.5 text-[11px] font-bold uppercase text-white transition hover:border-[#B6F500] hover:text-[#B6F500] cursor-pointer"
           >
-            Abrir Limpeza
+            Limpar
           </button>
         </div>
 
-        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-xs font-bold uppercase text-zinc-300">Tuner de RAM</span>
-            <MemoryStick className="h-4 w-4 text-[#B6F500]" />
-          </div>
-          <div className="my-2">
-            <svg viewBox="0 0 200 32" className="h-8 w-full" preserveAspectRatio="none">
-              <polyline fill="none" stroke="#B6F500" strokeWidth="2" points={sparkCoords} />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#222834] bg-[#13171F] p-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 font-display text-xs font-bold uppercase text-white">
+              <MemoryStick className="h-4 w-4 text-[#B6F500]" />
+              RAM TUNER
+            </div>
+            <svg viewBox="0 0 200 34" className="h-7 w-full" preserveAspectRatio="none">
+              <path d={areaPath} fill="#B6F500" fillOpacity="0.16" />
+              <path d={linePath} fill="none" stroke="#B6F500" strokeWidth="1.75" />
             </svg>
-            <div className="font-mono-tech text-[11px] text-zinc-400">
-              {telemetry ? `${telemetry.ram_used_gb} / ${telemetry.ram_total_gb} GB (${telemetry.ram_used_percent}%)` : '—'}
+            <div className="font-mono-tech text-[10px] text-zinc-500">
+              {telemetry ? `${telemetry.ram_used_percent}% em uso` : 'Monitorando'}
             </div>
           </div>
           <button
             onClick={() => onNavigate('memory')}
-            className="w-full rounded-md border border-[#2A3241] bg-[#161A22] py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#B6F500]/50 hover:text-white cursor-pointer"
+            className="shrink-0 rounded-md border border-[#2C3444] bg-[#1A202B] px-3 py-1.5 text-[11px] font-bold text-white transition hover:border-[#B6F500] hover:text-[#B6F500] cursor-pointer"
           >
-            Gerenciar Processos
+            RAM
           </button>
         </div>
 
-        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-xs font-bold uppercase text-zinc-300">Drivers</span>
-            <HardDrive className="h-4 w-4 text-[#B6F500]" />
-          </div>
-          <div className="my-2">
-            <div className="font-mono-tech text-lg font-bold text-white">{driversCount} dispositivos</div>
+        <div className="flex items-center justify-between rounded-xl border border-[#222834] bg-[#13171F] p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-display text-xs font-bold uppercase text-white">
+              <HardDrive className="h-4 w-4 text-[#B6F500]" />
+              DRIVERS
+            </div>
+            <div className="text-xs font-semibold text-zinc-200">
+              {driversCount} drivers verificados
+            </div>
             <div className="text-[11px] text-zinc-500">Windows Update & Oficiais</div>
           </div>
           <button
             onClick={() => onNavigate('drivers')}
-            className="w-full rounded-md border border-[#2A3241] bg-[#161A22] py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#B6F500]/50 hover:text-white cursor-pointer"
+            className="shrink-0 rounded-md border border-[#2C3444] bg-[#1A202B] px-3 py-1.5 text-[11px] font-bold text-white transition hover:border-[#B6F500] hover:text-[#B6F500] cursor-pointer"
           >
-            Verificar Drivers
+            Ver
           </button>
         </div>
 
-        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-xs font-bold uppercase text-zinc-300">Temperaturas</span>
-            <Flame className="h-4 w-4 text-[#B6F500]" />
-          </div>
-          <div className="my-2">
-            <div className="font-mono-tech text-lg font-bold text-white">
-              {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
+        <div
+          onClick={() => onNavigate('thermals')}
+          className="flex cursor-pointer items-center justify-between rounded-xl border border-[#222834] bg-[#13171F] p-4 transition hover:border-[#B6F500]/50"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-display text-xs font-bold uppercase text-white">
+              <Flame className="h-4 w-4 text-[#B6F500]" />
+              TEMPERATURAS
             </div>
-            <div className="text-[11px] text-zinc-500">
-              CPU {telemetry ? `${telemetry.cpu_usage_percent}%` : '—'} • GPU{' '}
-              {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
+            <div className="font-mono-tech text-xs text-zinc-300">
+              CPU <strong className="text-[#B6F500]">{maxTemp > 0 ? `${maxTemp.toFixed(0)}°C` : '—'}</strong>
+              {'  |  '}
+              GPU <strong className="text-[#B6F500]">
+                {telemetry?.gpu?.temp_c != null ? `${telemetry.gpu.temp_c.toFixed(0)}°C` : 'N/D'}
+              </strong>
             </div>
+            <div className="text-[11px] text-zinc-500">Perfil: Tempo Real</div>
           </div>
-          <button
-            onClick={() => onNavigate('thermals')}
-            className="w-full rounded-md border border-[#2A3241] bg-[#161A22] py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#B6F500]/50 hover:text-white cursor-pointer"
-          >
-            Ver Sensores
-          </button>
         </div>
       </div>
     </div>

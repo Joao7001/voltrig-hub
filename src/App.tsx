@@ -8,7 +8,6 @@ import {
   LayoutGrid,
   MemoryStick,
   RefreshCw,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -136,7 +135,7 @@ export function App() {
   const navItems: { id: HubTab; label: string; icon: typeof LayoutGrid }[] = [
     { id: 'dashboard', label: 'Visão Geral', icon: LayoutGrid },
     { id: 'cleaner', label: 'Limpeza', icon: Trash2 },
-    { id: 'apps', label: 'Jogos & Apps', icon: Gamepad2 },
+    { id: 'apps', label: 'Jogos', icon: Gamepad2 },
     { id: 'drivers', label: 'Drivers', icon: HardDrive },
     { id: 'memory', label: 'RAM', icon: MemoryStick },
     { id: 'thermals', label: 'Sensores', icon: Flame },
@@ -147,30 +146,50 @@ export function App() {
   const maxTemp = telemetry?.sensors.reduce((m, s) => Math.max(m, s.temp_c), 0) ?? 0;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D10] text-zinc-200 select-none">
-      {/* V2 Steam/Xbox Style Top Navigation Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#202632] bg-[#0F1218] px-4">
-        {/* Left: VoltRig Brand */}
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-32 overflow-hidden rounded border border-[#202632] bg-[#0B0D10]">
-            <img
-              src={voltRigLogo}
-              alt="VoltRig"
-              draggable={false}
-              className="h-full w-full object-cover object-center"
-            />
-          </div>
-          <span
-            title="100% Local e Seguro"
-            className="hidden items-center gap-1 rounded border border-[#B6F500]/25 bg-[#B6F500]/10 px-2 py-0.5 text-[10px] font-bold uppercase text-[#B6F500] xl:inline-flex"
-          >
-            <ShieldCheck className="h-3 w-3" />
-            Local
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0A0C0F] text-zinc-200 select-none">
+      {/* Top Hardware Strip */}
+      <div className="flex h-7 shrink-0 items-center justify-between border-b border-[#191E27] bg-[#07090C] px-5 text-[11px]">
+        <span className="font-mono-tech text-zinc-500 whitespace-nowrap">
+          VOLTRIG GAMING HUB • 100% LOCAL
+        </span>
+        <div className="font-mono-tech flex items-center gap-3 text-zinc-400 whitespace-nowrap">
+          <span>
+            CPU: <strong className="text-white">{telemetry ? `${telemetry.cpu_usage_percent}%` : '—'}</strong>
+            {telemetry ? ` | ${(telemetry.cpu_freq_mhz / 1000).toFixed(1)} GHz` : ''}
           </span>
+          <span className="text-zinc-700">|</span>
+          <span>
+            GPU:{' '}
+            <strong className="text-white">
+              {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
+            </strong>
+          </span>
+          <span className="text-zinc-700">|</span>
+          <span>
+            RAM:{' '}
+            <strong className="text-white">
+              {telemetry ? `${telemetry.ram_used_gb} / ${telemetry.ram_total_gb} GB (${telemetry.ram_used_percent}%)` : '—'}
+            </strong>
+          </span>
+          <span className="text-zinc-700">|</span>
+          <strong className={maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'}>
+            {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
+          </strong>
+        </div>
+      </div>
+
+      {/* Main Top Navigation Bar (Single Line, Centered Tabs) */}
+      <header className="flex h-13 shrink-0 items-center justify-between border-b border-[#1E242E] bg-[#0F1218] px-5">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <img
+            src={voltRigLogo}
+            alt="VoltRig"
+            draggable={false}
+            className="h-8 w-28 rounded object-cover object-center"
+          />
         </div>
 
-        {/* Center: Horizontal Tabs */}
-        <nav className="flex h-full items-center gap-1">
+        <nav className="flex h-full items-center gap-1 overflow-x-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -178,57 +197,33 @@ export function App() {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex h-full items-center gap-2 border-b-2 px-3.5 text-xs font-semibold transition cursor-pointer ${
+                className={`flex h-full shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-xs font-semibold transition cursor-pointer ${
                   active
                     ? 'border-[#B6F500] bg-[#161B24] text-white'
                     : 'border-transparent text-zinc-400 hover:bg-[#141820] hover:text-zinc-100'
                 }`}
               >
                 <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#B6F500]' : 'text-zinc-500'}`} />
-                <span className="font-display tracking-wide">{item.label}</span>
+                <span>{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Right: Live Hardware Strip & Updates */}
-        <div className="flex items-center gap-3">
-          <div className="font-mono-tech hidden items-center gap-3 rounded-md border border-[#202632] bg-[#0B0D10] px-3 py-1.5 text-[11px] lg:flex">
-            <span className="text-zinc-400">
-              CPU <strong className="text-white">{telemetry ? `${telemetry.cpu_usage_percent}%` : '—'}</strong>
-            </span>
-            <span className="text-zinc-700">|</span>
-            <span className="text-zinc-400">
-              GPU{' '}
-              <strong className="text-white">
-                {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
-              </strong>
-            </span>
-            <span className="text-zinc-700">|</span>
-            <span className="text-zinc-400">
-              RAM <strong className="text-white">{telemetry ? `${telemetry.ram_used_percent}%` : '—'}</strong>
-            </span>
-            <span className="text-zinc-700">|</span>
-            <strong className={maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'}>
-              {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
-            </strong>
-          </div>
-
-          <button
-            onClick={() => checkForUpdates(true)}
-            disabled={checkingUpdate}
-            title="Verificar atualizações do VoltRig"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
-          >
-            <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-            <span className="font-mono-tech">v0.1.2</span>
-          </button>
-        </div>
+        <button
+          onClick={() => checkForUpdates(true)}
+          disabled={checkingUpdate}
+          title="Verificar atualizações do VoltRig"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
+        >
+          <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+          <span className="font-mono-tech">v0.1.3</span>
+        </button>
       </header>
 
       {/* Main Scrollable Content */}
-      <main className="flex-1 overflow-y-auto p-5">
-        <div className="space-y-4">
+      <main className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="mx-auto max-w-[1360px] space-y-5">
           {availableUpdate && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#B6F500]/50 bg-[#B6F500]/10 px-4 py-2.5">
               <div className="text-sm text-white">

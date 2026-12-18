@@ -34,6 +34,24 @@ fn classify_app(name: &str, publisher: &str, source: &str) -> AppCategory {
     let p = publisher.to_lowercase();
     let s = source.to_lowercase();
 
+    let non_game_tools = [
+        "launcher",
+        "ea app",
+        "obs studio",
+        "riot client",
+        "ubisoft connect",
+        "battle.net",
+        "gog galaxy",
+        "wallpaper engine",
+        "lossless scaling",
+        "3dmark",
+        "geforce",
+        "steamworks",
+    ];
+    if non_game_tools.iter().any(|k| n.contains(k)) {
+        return AppCategory::App;
+    }
+
     if s.contains("steam") || s.contains("epic") || s.contains("lutris") || s.contains("riot") {
         return AppCategory::Game;
     }
@@ -55,6 +73,9 @@ fn classify_app(name: &str, publisher: &str, source: &str) -> AppCategory {
         "genshin",
         "call of duty",
         "rocket league",
+        "brawlhalla",
+        "forza",
+        "starfield",
     ];
     if game_keywords.iter().any(|k| n.contains(k))
         || p.contains("valve")
@@ -63,6 +84,7 @@ fn classify_app(name: &str, publisher: &str, source: &str) -> AppCategory {
         || p.contains("ubisoft")
         || p.contains("electronic arts")
         || p.contains("rockstar games")
+        || p.contains("cognosphere")
     {
         return AppCategory::Game;
     }
@@ -102,9 +124,14 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
         apps.extend(scan_steam_games_linux());
     }
 
-    // Deduplicate by lowercase name + source
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.source == b.source);
+    // Sort by name, then prefer entries with larger size_mb (e.g. Steam over empty Registry entry)
+    apps.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| b.size_mb.cmp(&a.size_mb))
+    });
+    apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
     apps
 }
 
