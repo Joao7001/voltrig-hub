@@ -38,6 +38,12 @@ fn classify_app(name: &str, publisher: &str, source: &str) -> AppCategory {
         "launcher",
         "ea app",
         "obs studio",
+        "soundpad",
+        "hoyoplay",
+        "riot vanguard",
+        "vanguard",
+        "roblox player",
+        "roblox studio",
         "riot client",
         "ubisoft connect",
         "battle.net",
@@ -47,8 +53,12 @@ fn classify_app(name: &str, publisher: &str, source: &str) -> AppCategory {
         "3dmark",
         "geforce",
         "steamworks",
+        "steamvr",
+        "steam client",
+        "proton ",
+        "steamlinuxruntime",
     ];
-    if non_game_tools.iter().any(|k| n.contains(k)) {
+    if n == "steam" || non_game_tools.iter().any(|k| n.contains(k)) {
         return AppCategory::App;
     }
 

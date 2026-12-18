@@ -2,20 +2,11 @@ import { ArrowUpDown, Cpu, Gamepad2, LayoutGrid, Search, Trash2 } from 'lucide-r
 import { useMemo, useState } from 'react';
 import { api, formatMb } from '../api/bridge';
 import type { AppCategory, InstalledApp } from '../types';
+import { getGameCoverUrl } from '../utils/gameCovers';
 
 interface Props {
   apps: InstalledApp[];
   onRefresh: () => Promise<void>;
-}
-
-function getGameCoverUrl(game: InstalledApp): string | null {
-  if (game.id.startsWith('steam-')) {
-    const appid = game.id.replace('steam-', '');
-    if (/^\d+$/.test(appid)) {
-      return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
-    }
-  }
-  return null;
 }
 
 export function AppsView({ apps, onRefresh }: Props) {

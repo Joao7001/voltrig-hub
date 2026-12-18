@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { formatBytes, formatMb } from '../api/bridge';
 import type { HardwareTelemetry, HubTab, InstalledApp, JunkCategory } from '../types';
+import { getGameCoverUrl } from '../utils/gameCovers';
 
 interface Props {
   telemetry: HardwareTelemetry | null;
@@ -21,16 +22,6 @@ interface Props {
   onNavigate: (tab: HubTab) => void;
   onQuickOptimizeRam: () => void;
   optimizingRam: boolean;
-}
-
-function getGameCoverUrl(game: InstalledApp): string | null {
-  if (game.id.startsWith('steam-')) {
-    const appid = game.id.replace('steam-', '');
-    if (/^\d+$/.test(appid)) {
-      return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
-    }
-  }
-  return null;
 }
 
 export function DashboardView({
