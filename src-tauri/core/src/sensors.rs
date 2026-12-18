@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 use sysinfo::{Components, CpuRefreshKind, Disks, RefreshKind, System};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +34,7 @@ pub struct HardwareTelemetry {
     pub cpu_usage_percent: f32,
     pub cpu_cores_usage: Vec<f32>,
     pub cpu_freq_mhz: u64,
+    pub cpu_temp_c: Option<f32>,
     pub ram_used_percent: f64,
     pub ram_used_gb: f64,
     pub ram_total_gb: f64,
@@ -50,6 +51,32 @@ fn temp_status(t: f32) -> String {
         "Atenção".to_string()
     } else {
         "Normal".to_string()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn query_windows_cpu_temp() -> Option<f32> {
+    let script = r#"
+    try {
+        $lhm = Get-CimInstance -Namespace root\LibreHardwareMonitor -ClassName Sensor -ErrorAction SilentlyContinue |
+               Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -match 'CPU|Package|Tctl' } |
+               Select-Object -First 1 -ExpandProperty Value
+        if ($lhm) { [math]::Round([double]$lhm, 1); exit }
+        $acpi = Get-CimInstance -Namespace root\wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty CurrentTemperature
+        if ($acpi) { [math]::Round(($acpi / 10.0) - 273.15, 1) }
+    } catch {}
+    "#;
+    let out = crate::hidden_command("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let val: f32 = s.parse().ok()?;
+    if val > 5.0 && val < 120.0 {
+        Some(val)
+    } else {
+        None
     }
 }
 
@@ -78,9 +105,9 @@ fn query_nvidia_gpu() -> Option<GpuTelemetry> {
     None
 }
 
-use std::sync::{Mutex, OnceLock};
-
 static SYS_STATE: OnceLock<Mutex<System>> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static WIN_CPU_TEMP_CACHE: OnceLock<Mutex<(std::time::Instant, Option<f32>)>> = OnceLock::new();
 
 pub fn get_hardware_telemetry() -> HardwareTelemetry {
     let mutex = SYS_STATE.get_or_init(|| {
@@ -135,6 +162,36 @@ pub fn get_hardware_telemetry() -> HardwareTelemetry {
         })
         .collect();
 
+    // Find explicit CPU temperature (never fall back to GPU temp!)
+    let mut cpu_temp_c: Option<f32> = sensors
+        .iter()
+        .find(|s| {
+            let l = s.label.to_lowercase();
+            l.contains("cpu") || l.contains("k10temp") || l.contains("coretemp") || l.contains("tctl") || l.contains("package")
+        })
+        .map(|s| s.temp_c);
+
+    #[cfg(target_os = "windows")]
+    if cpu_temp_c.is_none() {
+        let cache = WIN_CPU_TEMP_CACHE.get_or_init(|| {
+            Mutex::new((std::time::Instant::now() - std::time::Duration::from_secs(30), None))
+        });
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0.elapsed().as_secs() >= 6 {
+            guard.1 = query_windows_cpu_temp();
+            guard.0 = std::time::Instant::now();
+        }
+        cpu_temp_c = guard.1;
+        if let Some(ct) = cpu_temp_c {
+            sensors.push(ThermalSensor {
+                label: "CPU (Placa / Sensor Térmico)".to_string(),
+                temp_c: ct,
+                max_c: Some(95.0),
+                status: temp_status(ct),
+            });
+        }
+    }
+
     let gpu = query_nvidia_gpu();
     if let Some(ref g) = gpu {
         if let Some(gt) = g.temp_c {
@@ -172,6 +229,7 @@ pub fn get_hardware_telemetry() -> HardwareTelemetry {
         cpu_usage_percent,
         cpu_cores_usage,
         cpu_freq_mhz,
+        cpu_temp_c,
         ram_used_percent: (ram_used_percent * 10.0).round() / 10.0,
         ram_used_gb: (ram_used_gb * 10.0).round() / 10.0,
         ram_total_gb: (ram_total_gb * 10.0).round() / 10.0,

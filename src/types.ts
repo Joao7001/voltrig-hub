@@ -122,6 +122,7 @@ export interface HardwareTelemetry {
   cpu_usage_percent: number;
   cpu_cores_usage: number[];
   cpu_freq_mhz: number;
+  cpu_temp_c?: number | null;
   ram_used_percent: number;
   ram_used_gb: number;
   ram_total_gb: number;

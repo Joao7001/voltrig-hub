@@ -1,17 +1,28 @@
-import { Lock, MemoryStick, XCircle, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { Lock, Search, XCircle, Zap } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { api, formatMb } from '../api/bridge';
 import type { MemoryOptimizeResult, MemoryOverview } from '../types';
+import { CircularGauge, RollingAreaChart } from './Charts';
 
 interface Props {
   memory: MemoryOverview | null;
+  ramHistory: number[];
   onRefresh: () => Promise<void>;
 }
 
-export function MemoryView({ memory, onRefresh }: Props) {
+interface GroupedProc {
+  name: string;
+  pids: number[];
+  totalMemoryMb: number;
+  totalCpu: number;
+  isCritical: boolean;
+}
+
+export function MemoryView({ memory, ramHistory, onRefresh }: Props) {
   const [optimizing, setOptimizing] = useState(false);
   const [optResult, setOptResult] = useState<MemoryOptimizeResult | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const handleOptimize = async () => {
     setOptimizing(true);
@@ -24,34 +35,56 @@ export function MemoryView({ memory, onRefresh }: Props) {
     }
   };
 
-  const handleKill = async (pid: number) => {
-    try {
-      const msg = await api.killProcess(pid);
-      setActionMsg(msg);
-      await onRefresh();
-    } catch (err) {
-      setActionMsg(String(err));
+  const handleKillGroup = async (pids: number[]) => {
+    let lastMsg = '';
+    for (const pid of pids) {
+      try {
+        lastMsg = await api.killProcess(pid);
+      } catch (err) {
+        lastMsg = String(err);
+      }
     }
+    setActionMsg(lastMsg);
+    await onRefresh();
   };
+
+  const grouped = useMemo<GroupedProc[]>(() => {
+    const map = new Map<string, GroupedProc>();
+    for (const p of memory?.top_processes ?? []) {
+      const key = p.name.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.pids.push(p.pid);
+        existing.totalMemoryMb += p.memory_mb;
+        existing.totalCpu += p.cpu_percent;
+        existing.isCritical = existing.isCritical || p.is_critical;
+      } else {
+        map.set(key, {
+          name: p.name,
+          pids: [p.pid],
+          totalMemoryMb: p.memory_mb,
+          totalCpu: p.cpu_percent,
+          isCritical: p.is_critical,
+        });
+      }
+    }
+    let list = Array.from(map.values()).sort((a, b) => b.totalMemoryMb - a.totalMemoryMb);
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      list = list.filter((g) => g.name.toLowerCase().includes(q));
+    }
+    return list;
+  }, [memory, query]);
+
+  const maxProcMb = Math.max(1, grouped[0]?.totalMemoryMb ?? 1);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-bold text-white">BOOST DE MEMÓRIA RAM</h2>
-          <p className="text-xs text-zinc-400">
-            Libere RAM ociosa antes de abrir jogos. Processos críticos do Windows são bloqueados por segurança.
-          </p>
-        </div>
-
-        <button
-          onClick={handleOptimize}
-          disabled={optimizing}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#B6F500] px-4 py-2 text-xs font-extrabold uppercase text-[#090B0E] transition hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
-        >
-          <Zap className="h-4 w-4" />
-          {optimizing ? 'OTIMIZANDO...' : 'OTIMIZAR RAM AGORA'}
-        </button>
+      <div>
+        <h2 className="font-display text-xl font-bold text-white">RAM BOOST & OTIMIZAÇÃO DE MEMÓRIA</h2>
+        <p className="text-xs text-zinc-400">
+          Recupere memória RAM ociosa e gerencie processos agrupados com trava de segurança para o Windows.
+        </p>
       </div>
 
       {optResult && (
@@ -67,91 +100,140 @@ export function MemoryView({ memory, onRefresh }: Props) {
         </div>
       )}
 
-      {/* RAM Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-xl border border-[#202632] bg-[#11141A] p-4 md:col-span-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-300">
-              <MemoryStick className="h-4 w-4 text-[#B6F500]" />
-              Memória Física (RAM)
-            </div>
-            <span className="font-mono-tech text-xl font-bold text-[#B6F500]">
-              {memory ? `${memory.used_percent}%` : '—'}
-            </span>
-          </div>
-          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-sm bg-[#1B202A]">
-            <div
-              className="h-full bg-[#B6F500] transition-all duration-500"
-              style={{ width: `${Math.min(100, memory?.used_percent ?? 0)}%` }}
-            />
-          </div>
-          <div className="font-mono-tech mt-2.5 flex justify-between text-[11px] text-zinc-400">
-            <span>EM USO: {memory ? formatMb(memory.used_mb) : '—'}</span>
-            <span>DISPONÍVEL: {memory ? formatMb(memory.available_mb) : '—'}</span>
-            <span>TOTAL: {memory ? formatMb(memory.total_mb) : '—'}</span>
+      {/* Top 3-Column Strip (ref_memory_v2) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Left: Circular RAM Gauge */}
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#202632] bg-[#11141A] p-5 lg:col-span-3">
+          <CircularGauge
+            value={memory?.used_percent ?? 0}
+            size={146}
+            strokeWidth={11}
+            label={memory ? `${Math.round(memory.used_percent)}%` : '—'}
+            sublabel="RAM em Uso"
+          />
+          <div className="font-mono-tech mt-3 text-[11px] text-zinc-400">
+            {memory ? `${formatMb(memory.used_mb)} / ${formatMb(memory.total_mb)}` : '—'}
           </div>
         </div>
 
-        <div className="flex flex-col justify-center rounded-xl border border-[#202632] bg-[#11141A] p-4">
-          <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-            MEMÓRIA LIVRE PARA JOGOS
-          </span>
-          <div className="font-mono-tech mt-1 text-2xl font-extrabold text-white">
-            {memory ? formatMb(memory.available_mb) : '—'}
+        {/* Center: 60s Memory Usage History */}
+        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-5 lg:col-span-6">
+          <div className="font-display text-xs font-bold uppercase tracking-wider text-zinc-300">
+            HISTÓRICO DE USO DA RAM (60s)
           </div>
-          <div className="font-mono-tech mt-1 text-[11px] text-zinc-500">
-            Arquivo de paginação: {memory ? formatMb(memory.swap_total_mb) : '—'}
+          <div className="my-2">
+            <RollingAreaChart
+              series={[{ data: ramHistory, color: '#B6F500', name: 'RAM' }]}
+              max={100}
+              height={125}
+              unit="%"
+            />
+          </div>
+        </div>
+
+        {/* Right: BOOST RAM Card */}
+        <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-5 lg:col-span-3">
+          <button
+            onClick={handleOptimize}
+            disabled={optimizing}
+            className="flex w-full flex-col items-center justify-center rounded-lg bg-[#B6F500] px-4 py-4 text-[#090B0E] shadow-[0_0_24px_rgba(182,245,0,0.2)] transition hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
+          >
+            <div className="flex items-center gap-2 font-display text-base font-extrabold">
+              <Zap className="h-4 w-4 fill-current" />
+              {optimizing ? 'OTIMIZANDO...' : 'BOOST RAM'}
+            </div>
+            <span className="mt-0.5 text-[10px] font-bold uppercase opacity-75">
+              Liberar memória ociosa
+            </span>
+          </button>
+
+          <div className="mt-4 space-y-2 text-xs">
+            <div className="flex justify-between rounded-md border border-[#1D232E] bg-[#0B0D10] px-3 py-2">
+              <span className="text-zinc-400">Disponível:</span>
+              <strong className="font-mono-tech text-[#B6F500]">
+                {memory ? formatMb(memory.available_mb) : '—'}
+              </strong>
+            </div>
+            <div className="flex justify-between rounded-md border border-[#1D232E] bg-[#0B0D10] px-3 py-2">
+              <span className="text-zinc-400">Paginação:</span>
+              <strong className="font-mono-tech text-zinc-200">
+                {memory ? formatMb(memory.swap_total_mb) : '—'}
+              </strong>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Compact Process Table */}
-      <div className="overflow-hidden rounded-xl border border-[#202632] bg-[#11141A]">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#202632] bg-[#0D1015] text-[10px] uppercase tracking-wider text-zinc-500">
-            <tr>
-              <th className="px-4 py-2.5">Processo</th>
-              <th className="px-3 py-2.5">PID</th>
-              <th className="px-3 py-2.5">CPU</th>
-              <th className="px-3 py-2.5 text-right">Consumo RAM</th>
-              <th className="px-4 py-2.5 text-right">Ação</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#1A1F29]">
-            {(memory?.top_processes ?? []).map((p) => (
-              <tr key={p.pid} className="hover:bg-[#161A22]">
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-white">{p.name}</span>
-                    {p.is_critical && (
-                      <span className="inline-flex items-center gap-1 rounded border border-[#222834] bg-[#0B0D10] px-1.5 py-0.5 text-[10px] font-semibold text-zinc-400">
-                        <Lock className="h-2.5 w-2.5" /> Protegido
-                      </span>
-                    )}
+      {/* Bottom: Grouped Process List with Memory Bars */}
+      <div className="rounded-xl border border-[#202632] bg-[#11141A] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <span className="font-display text-xs font-bold uppercase tracking-wider text-zinc-300">
+            PROCESSOS ATIVOS & ALOCAÇÃO DE MEMÓRIA
+          </span>
+          <div className="relative w-60">
+            <Search className="absolute left-3 top-2 h-3.5 w-3.5 text-zinc-500" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtrar processo..."
+              className="w-full rounded-md border border-[#222834] bg-[#0B0D10] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#B6F500] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="divide-y divide-[#1A1F29]">
+          {grouped.map((g) => {
+            const pct = Math.max(3, (g.totalMemoryMb / maxProcMb) * 100);
+            return (
+              <div key={g.name} className="flex items-center justify-between gap-4 py-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#242B38] bg-[#0B0D10] font-display text-[10px] font-bold text-[#B6F500]">
+                    {g.name.slice(0, 2).toUpperCase()}
                   </div>
-                </td>
-                <td className="font-mono-tech px-3 py-2.5 text-[11px] text-zinc-500">{p.pid}</td>
-                <td className="font-mono-tech px-3 py-2.5 text-[11px] text-zinc-400">
-                  {p.cpu_percent.toFixed(1)}%
-                </td>
-                <td className="font-mono-tech px-3 py-2.5 text-right font-bold text-[#B6F500]">
-                  {p.memory_mb.toFixed(1)} MB
-                </td>
-                <td className="px-4 py-2.5 text-right">
-                  <button
-                    onClick={() => handleKill(p.pid)}
-                    disabled={p.is_critical}
-                    title={p.is_critical ? 'Processo crítico do sistema' : 'Encerrar processo'}
-                    className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[11px] font-semibold text-red-300 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-25 cursor-pointer"
-                  >
-                    <XCircle className="h-3 w-3" />
-                    Encerrar
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-white">
+                      {g.name}{' '}
+                      {g.pids.length > 1 && (
+                        <span className="font-mono-tech text-[10px] text-zinc-500">
+                          ({g.pids.length} processos)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="hidden w-64 items-center gap-3 md:flex">
+                  <span className="font-mono-tech w-20 text-right text-xs font-bold text-white">
+                    {g.totalMemoryMb.toFixed(0)} MB
+                  </span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1B202B]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#22C55E] to-[#B6F500]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {g.isCritical ? (
+                    <span className="inline-flex items-center gap-1 rounded border border-[#B6F500]/30 bg-[#B6F500]/10 px-2.5 py-1 text-[10px] font-bold uppercase text-[#B6F500]">
+                      <Lock className="h-3 w-3" /> Protegido
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleKillGroup(g.pids)}
+                      className="inline-flex items-center gap-1 rounded border border-[#2C3444] bg-[#161A22] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-red-500 hover:bg-red-600 hover:text-white cursor-pointer"
+                    >
+                      <XCircle className="h-3 w-3" />
+                      Encerrar
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

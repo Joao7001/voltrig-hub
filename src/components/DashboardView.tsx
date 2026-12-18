@@ -36,7 +36,6 @@ export function DashboardView({
   optimizingRam,
 }: Props) {
   const totalJunkBytes = junk.reduce((acc, item) => acc + item.size_bytes, 0);
-  const maxTemp = telemetry?.sensors.reduce((m, s) => Math.max(m, s.temp_c), 0) ?? 0;
   const freeRamGb = telemetry
     ? Math.max(0, telemetry.ram_total_gb - telemetry.ram_used_gb).toFixed(1)
     : '—';
@@ -255,9 +254,13 @@ export function DashboardView({
               TEMPERATURAS
             </div>
             <div className="font-mono-tech text-xs text-zinc-300">
-              CPU <strong className="text-[#B6F500]">{maxTemp > 0 ? `${maxTemp.toFixed(0)}°C` : '—'}</strong>
+              CPU{' '}
+              <strong className="text-[#B6F500]">
+                {telemetry?.cpu_temp_c != null ? `${telemetry.cpu_temp_c.toFixed(0)}°C` : 'N/D'}
+              </strong>
               {'  |  '}
-              GPU <strong className="text-[#B6F500]">
+              GPU{' '}
+              <strong className="text-[#B6F500]">
                 {telemetry?.gpu?.temp_c != null ? `${telemetry.gpu.temp_c.toFixed(0)}°C` : 'N/D'}
               </strong>
             </div>

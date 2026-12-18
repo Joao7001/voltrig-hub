@@ -1,12 +1,15 @@
-import { CheckSquare, FolderSearch, RefreshCw, ShieldCheck, Square, Trash2 } from 'lucide-react';
+import { CheckSquare, FolderSearch, RefreshCw, ShieldCheck, Square, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { api, formatBytes } from '../api/bridge';
 import type { CleanResult, JunkCategory, LargeFileEntry } from '../types';
+import { CircularGauge } from './Charts';
 
 interface Props {
   categories: JunkCategory[];
   onRefresh: () => Promise<void>;
 }
+
+const SEG_COLORS = ['#B6F500', '#38BDF8', '#22C55E', '#F59E0B', '#A855F7', '#EC4899', '#64748B'];
 
 export function CleanerView({ categories, onRefresh }: Props) {
   const [subTab, setSubTab] = useState<'junk' | 'large'>('junk');
@@ -64,17 +67,19 @@ export function CleanerView({ categories, onRefresh }: Props) {
     }
   };
 
+  const totalAllBytes = categories.reduce((acc, c) => acc + c.size_bytes, 0);
   const selectedItems = categories.filter((c) => selectedPaths.includes(c.path));
   const totalSelectedBytes = selectedItems.reduce((acc, c) => acc + c.size_bytes, 0);
   const totalSelectedFiles = selectedItems.reduce((acc, c) => acc + c.file_count, 0);
+  const selectedPct = totalAllBytes > 0 ? Math.round((totalSelectedBytes / totalAllBytes) * 100) : 0;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-bold text-white">LIMPEZA & ESPAÇO EM DISCO</h2>
+          <h2 className="font-display text-xl font-bold text-white">SYSTEM CLEANER & ESPAÇO</h2>
           <p className="text-xs text-zinc-400">
-            Remova caches temporários seguros ou encontre arquivos pesados ocupando espaço no PC.
+            Otimize espaço em disco removendo caches temporários seguros ou arquivos pesados escolhidos por você.
           </p>
         </div>
 
@@ -110,25 +115,77 @@ export function CleanerView({ categories, onRefresh }: Props) {
 
       {subTab === 'junk' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Left: Compact Categories Table */}
-          <div className="overflow-hidden rounded-xl border border-[#202632] bg-[#11141A] lg:col-span-8">
-            <div className="divide-y divide-[#1B202B]">
-              {categories.map((cat) => {
+          {/* Left Column: Segmented Bar + Toggle Cards */}
+          <div className="space-y-3 lg:col-span-8">
+            {/* Segmented Breakdown Bar (ref_cleaner_v2) */}
+            <div className="rounded-xl border border-[#202632] bg-[#11141A] p-4">
+              <div className="mb-2.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
+                <span className="text-zinc-300">
+                  {formatBytes(totalAllBytes)} ANALISADOS •{' '}
+                  <span className="text-[#B6F500]">{formatBytes(totalSelectedBytes)} SELECIONADOS</span>
+                </span>
+                <button
+                  onClick={onRefresh}
+                  className="inline-flex items-center gap-1 text-zinc-400 hover:text-[#B6F500] cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Reescanear
+                </button>
+              </div>
+
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#1A202B]">
+                {categories.map((cat, idx) => {
+                  const pct = totalAllBytes > 0 ? (cat.size_bytes / totalAllBytes) * 100 : 0;
+                  if (pct < 0.5) return null;
+                  return (
+                    <div
+                      key={cat.id}
+                      title={`${cat.name}: ${formatBytes(cat.size_bytes)}`}
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: SEG_COLORS[idx % SEG_COLORS.length],
+                        opacity: selectedPaths.includes(cat.path) ? 1 : 0.28,
+                      }}
+                      className="h-full transition-all duration-300"
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-zinc-400">
+                {categories.slice(0, 5).map((cat, idx) => (
+                  <span key={cat.id} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: SEG_COLORS[idx % SEG_COLORS.length] }}
+                    />
+                    {cat.name.replace('Arquivos ', '')} ({formatBytes(cat.size_bytes)})
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Category Cards with Volt Lime Toggle Switches */}
+            <div className="space-y-2">
+              {categories.map((cat, idx) => {
                 const checked = selectedPaths.includes(cat.path);
                 return (
                   <div
                     key={cat.id}
                     onClick={() => togglePath(cat.path)}
-                    className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition ${
-                      checked ? 'bg-[#151A13]' : 'hover:bg-[#161A22]'
+                    className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3 transition ${
+                      checked
+                        ? 'border-[#B6F500]/40 bg-[#141913]'
+                        : 'border-[#202632] bg-[#11141A] hover:border-[#2C3545]'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {checked ? (
-                        <CheckSquare className="h-4 w-4 shrink-0 text-[#B6F500]" />
-                      ) : (
-                        <Square className="h-4 w-4 shrink-0 text-zinc-600" />
-                      )}
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#242B38] bg-[#0B0D10]"
+                        style={{ color: SEG_COLORS[idx % SEG_COLORS.length] }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-semibold text-white">{cat.name}</span>
@@ -142,11 +199,26 @@ export function CleanerView({ categories, onRefresh }: Props) {
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono-tech text-sm font-bold text-white">
-                        {formatBytes(cat.size_bytes)}
+                    <div className="flex shrink-0 items-center gap-4">
+                      <div className="text-right">
+                        <div className="font-mono-tech text-sm font-bold text-white">
+                          {formatBytes(cat.size_bytes)}
+                        </div>
+                        <div className="font-mono-tech text-[10px] text-zinc-500">{cat.file_count} arqs</div>
                       </div>
-                      <div className="font-mono-tech text-[10px] text-zinc-500">{cat.file_count} arqs</div>
+
+                      {/* Toggle Switch */}
+                      <div
+                        className={`relative h-5 w-9 rounded-full transition ${
+                          checked ? 'bg-[#B6F500]' : 'bg-[#262E3C]'
+                        }`}
+                      >
+                        <div
+                          className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#090B0E] transition-all ${
+                            checked ? 'left-4.5' : 'left-0.5 bg-zinc-400'
+                          }`}
+                        />
+                      </div>
                     </div>
                   </div>
                 );
@@ -154,45 +226,45 @@ export function CleanerView({ categories, onRefresh }: Props) {
             </div>
           </div>
 
-          {/* Right: Sticky Summary & Action Box */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-5 lg:col-span-4">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#B6F500]">
-                <ShieldCheck className="h-4 w-4" />
-                Resumo da Limpeza
-              </div>
-
-              <div>
-                <div className="text-xs text-zinc-400">Espaço a liberar</div>
-                <div className="font-mono-tech mt-1 text-3xl font-extrabold text-white">
-                  {formatBytes(totalSelectedBytes)}
-                </div>
-                <div className="font-mono-tech mt-1 text-xs text-zinc-500">
-                  {totalSelectedFiles} arquivos em {selectedItems.length} categorias
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-[#1E2430] bg-[#0B0D10] p-3 text-[11px] text-zinc-400">
-                Pastas críticas do sistema (System32, Program Files, Registro) são bloqueadas automaticamente. Senhas e favoritos nunca são apagados.
+          {/* Right Column: Circular Donut Gauge + CLEAN NOW (ref_cleaner_v2) */}
+          <div className="flex flex-col items-center justify-between rounded-xl border border-[#202632] bg-[#11141A] p-6 lg:col-span-4">
+            <div className="flex flex-col items-center text-center">
+              <CircularGauge
+                value={selectedPct}
+                size={164}
+                strokeWidth={12}
+                label={formatBytes(totalSelectedBytes)}
+                sublabel="Pronto p/ Limpar"
+              />
+              <div className="font-mono-tech mt-3 text-xs text-zinc-400">
+                {totalSelectedFiles} itens selecionados
               </div>
             </div>
 
-            <div className="mt-6 space-y-2">
+            <div className="my-5 w-full space-y-2.5">
               <button
                 onClick={handleCleanJunk}
                 disabled={cleaning || selectedPaths.length === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#B6F500] py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#090B0E] transition hover:bg-[#c8ff26] disabled:opacity-40 cursor-pointer"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#B6F500] py-3 text-xs font-extrabold uppercase tracking-wider text-[#090B0E] shadow-[0_0_24px_rgba(182,245,0,0.2)] transition hover:bg-[#c8ff26] disabled:opacity-40 cursor-pointer"
               >
-                <Trash2 className="h-4 w-4" />
-                {cleaning ? 'Limpando...' : 'Limpar Selecionados'}
+                <Zap className="h-4 w-4 fill-current" />
+                {cleaning ? 'LIMPANDO...' : 'CLEAN NOW (LIMPAR)'}
               </button>
-              <button
-                onClick={onRefresh}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262E3C] bg-[#161A22] py-2 text-xs font-semibold text-zinc-300 hover:border-zinc-500 cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Reescanear Pastas
-              </button>
+            </div>
+
+            <div className="w-full space-y-2 border-t border-[#1D232E] pt-4 text-xs">
+              <div className="flex justify-between">
+                <span className="text-zinc-400">Recuperação Estimada:</span>
+                <span className="font-mono-tech font-bold text-[#B6F500]">
+                  {formatBytes(totalSelectedBytes)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">Proteção de Sistema:</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Ativa
+                </span>
+              </div>
             </div>
           </div>
         </div>

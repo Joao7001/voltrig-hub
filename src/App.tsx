@@ -32,6 +32,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<HubTab>('dashboard');
   const [telemetry, setTelemetry] = useState<HardwareTelemetry | null>(null);
   const [ramHistory, setRamHistory] = useState<number[]>([]);
+  const [cpuHistory, setCpuHistory] = useState<number[]>([]);
+  const [tempHistory, setTempHistory] = useState<number[]>([]);
+  const [gpuTempHistory, setGpuTempHistory] = useState<number[]>([]);
 
   const [junk, setJunk] = useState<JunkCategory[]>([]);
   const [apps, setApps] = useState<InstalledApp[]>([]);
@@ -94,7 +97,12 @@ export function App() {
   const refreshTelemetry = useCallback(async () => {
     const t = await api.getHardwareTelemetry();
     setTelemetry(t);
-    setRamHistory((prev) => [...prev.slice(-19), t.ram_used_percent]);
+    const cT = t.cpu_temp_c ?? 0;
+    const gT = t.gpu?.temp_c ?? 0;
+    setRamHistory((prev) => [...prev.slice(-29), t.ram_used_percent]);
+    setCpuHistory((prev) => [...prev.slice(-29), t.cpu_usage_percent]);
+    setTempHistory((prev) => [...prev.slice(-29), cT]);
+    setGpuTempHistory((prev) => [...prev.slice(-29), gT]);
   }, []);
 
   useEffect(() => {
@@ -217,7 +225,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.1.9</span>
+          <span className="font-mono-tech">v0.2.0</span>
         </button>
       </header>
 
@@ -268,10 +276,15 @@ export function App() {
             <DriversView drivers={drivers} onRefresh={refreshDrivers} />
           )}
           {activeTab === 'memory' && (
-            <MemoryView memory={memory} onRefresh={refreshMemory} />
+            <MemoryView memory={memory} ramHistory={ramHistory} onRefresh={refreshMemory} />
           )}
           {activeTab === 'thermals' && (
-            <ThermalView telemetry={telemetry} />
+            <ThermalView
+              telemetry={telemetry}
+              cpuHistory={cpuHistory}
+              tempHistory={tempHistory}
+              gpuTempHistory={gpuTempHistory}
+            />
           )}
         </div>
       </main>

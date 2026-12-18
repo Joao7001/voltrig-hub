@@ -353,6 +353,7 @@ export const api = {
       cpu_usage_percent: Number(cpuBase.toFixed(1)),
       cpu_cores_usage: cores,
       cpu_freq_mhz: 4250,
+      cpu_temp_c: cpuTemp,
       ram_used_percent: Number(((demoRamUsedMb / 16384) * 100).toFixed(1)),
       ram_used_gb: Number((demoRamUsedMb / 1024).toFixed(1)),
       ram_total_gb: 16.0,
