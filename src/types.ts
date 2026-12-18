@@ -75,6 +75,7 @@ export interface ProcessMemInfo {
   memory_mb: number;
   cpu_percent: number;
   is_critical: boolean;
+  icon_base64?: string | null;
 }
 
 export interface MemoryOverview {

@@ -311,11 +311,11 @@ fn parse_steam_manifests(steamapps_dirs: &[PathBuf], is_windows: bool) -> Vec<In
                             };
                             games.push(InstalledApp {
                                 id: format!("steam-{}", appid),
+                                category: classify_app(&name, "Steam", "Steam"),
                                 name,
                                 publisher: "Steam".to_string(),
                                 version: "Steam".to_string(),
                                 size_mb: size_bytes / (1024 * 1024),
-                                category: AppCategory::Game,
                                 source: "Steam".to_string(),
                                 uninstall_cmd,
                                 install_location: Some(dir.join("common").to_string_lossy().to_string()),

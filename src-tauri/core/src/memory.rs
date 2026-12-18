@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -8,6 +10,8 @@ pub struct ProcessMemInfo {
     pub memory_mb: f64,
     pub cpu_percent: f32,
     pub is_critical: bool,
+    #[serde(default)]
+    pub icon_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +64,67 @@ fn is_critical_process(name: &str) -> bool {
     critical.iter().any(|c| n == *c || n.starts_with("systemd-"))
 }
 
+static PROC_ICON_CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+
+#[cfg(target_os = "windows")]
+fn resolve_process_icons(exe_paths: &[String]) -> HashMap<String, Option<String>> {
+    let cache = PROC_ICON_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut missing = Vec::new();
+    {
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        for p in exe_paths {
+            if !p.is_empty() && !guard.contains_key(p) && !missing.contains(p) {
+                missing.push(p.clone());
+            }
+        }
+    }
+
+    if !missing.is_empty() {
+        let joined = missing.join("\n");
+        let script = r#"
+        Add-Type -AssemblyName System.Drawing
+        $paths = $env:VR_EXE_PATHS -split "`n"
+        $out = @{}
+        foreach ($p in $paths) {
+          $p = $p.Trim()
+          if (-not $p) { continue }
+          try {
+            if (Test-Path -LiteralPath $p -PathType Leaf) {
+              $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($p)
+              if ($ico) {
+                $bmp = $ico.ToBitmap()
+                $ms = New-Object System.IO.MemoryStream
+                $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+                $out[$p] = 'data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())
+                $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()
+              }
+            }
+          } catch {}
+        }
+        $out | ConvertTo-Json -Compress
+        "#;
+        let mut extracted: HashMap<String, String> = HashMap::new();
+        if let Ok(out) = crate::hidden_command("powershell")
+            .env("VR_EXE_PATHS", joined)
+            .args(["-NoProfile", "-Command", script])
+            .output()
+        {
+            let raw = String::from_utf8_lossy(&out.stdout);
+            if let Ok(map) = serde_json::from_str::<HashMap<String, String>>(&raw) {
+                extracted = map;
+            }
+        }
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        for p in missing {
+            let val = extracted.get(&p).cloned();
+            guard.insert(p, val);
+        }
+    }
+
+    let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    guard.clone()
+}
+
 pub fn get_memory_overview(limit: usize) -> MemoryOverview {
     let mut sys = System::new_with_specifics(
         RefreshKind::nothing()
@@ -80,28 +145,56 @@ pub fn get_memory_overview(limit: usize) -> MemoryOverview {
         0.0
     };
 
-    let mut procs: Vec<ProcessMemInfo> = sys
+    let mut raw_procs: Vec<(ProcessMemInfo, String)> = sys
         .processes()
         .iter()
         .map(|(pid, proc_)| {
             let name = proc_.name().to_string_lossy().to_string();
             let mem_mb = proc_.memory() as f64 / (1024.0 * 1024.0);
-            ProcessMemInfo {
-                pid: pid.as_u32(),
-                is_critical: is_critical_process(&name),
-                name,
-                memory_mb: (mem_mb * 10.0).round() / 10.0,
-                cpu_percent: proc_.cpu_usage(),
-            }
+            let exe = proc_
+                .exe()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            (
+                ProcessMemInfo {
+                    pid: pid.as_u32(),
+                    is_critical: is_critical_process(&name),
+                    name,
+                    memory_mb: (mem_mb * 10.0).round() / 10.0,
+                    cpu_percent: proc_.cpu_usage(),
+                    icon_base64: None,
+                },
+                exe,
+            )
         })
         .collect();
 
-    procs.sort_by(|a, b| {
-        b.memory_mb
-            .partial_cmp(&a.memory_mb)
+    raw_procs.sort_by(|a, b| {
+        b.0.memory_mb
+            .partial_cmp(&a.0.memory_mb)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    procs.truncate(limit);
+    raw_procs.truncate(limit);
+
+    #[cfg(target_os = "windows")]
+    let icon_map = {
+        let paths: Vec<String> = raw_procs.iter().map(|(_, e)| e.clone()).collect();
+        resolve_process_icons(&paths)
+    };
+
+    let procs: Vec<ProcessMemInfo> = raw_procs
+        .into_iter()
+        .map(|(mut info, exe)| {
+            #[cfg(target_os = "windows")]
+            {
+                if let Some(Some(b64)) = icon_map.get(&exe) {
+                    info.icon_base64 = Some(b64.clone());
+                }
+            }
+            let _ = exe;
+            info
+        })
+        .collect();
 
     MemoryOverview {
         total_mb: total_mb.round(),

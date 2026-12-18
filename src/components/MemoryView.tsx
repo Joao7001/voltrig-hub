@@ -16,6 +16,7 @@ interface GroupedProc {
   totalMemoryMb: number;
   totalCpu: number;
   isCritical: boolean;
+  iconBase64?: string | null;
 }
 
 export function MemoryView({ memory, ramHistory, onRefresh }: Props) {
@@ -58,6 +59,9 @@ export function MemoryView({ memory, ramHistory, onRefresh }: Props) {
         existing.totalMemoryMb += p.memory_mb;
         existing.totalCpu += p.cpu_percent;
         existing.isCritical = existing.isCritical || p.is_critical;
+        if (!existing.iconBase64 && p.icon_base64) {
+          existing.iconBase64 = p.icon_base64;
+        }
       } else {
         map.set(key, {
           name: p.name,
@@ -65,6 +69,7 @@ export function MemoryView({ memory, ramHistory, onRefresh }: Props) {
           totalMemoryMb: p.memory_mb,
           totalCpu: p.cpu_percent,
           isCritical: p.is_critical,
+          iconBase64: p.icon_base64,
         });
       }
     }
@@ -188,9 +193,17 @@ export function MemoryView({ memory, ramHistory, onRefresh }: Props) {
             return (
               <div key={g.name} className="flex items-center justify-between gap-4 py-2.5">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#242B38] bg-[#0B0D10] font-display text-[10px] font-bold text-[#B6F500]">
-                    {g.name.slice(0, 2).toUpperCase()}
-                  </div>
+                  {g.iconBase64 ? (
+                    <img
+                      src={g.iconBase64}
+                      alt={g.name}
+                      className="h-7 w-7 shrink-0 rounded border border-[#242B38] bg-[#0B0D10] object-contain p-0.5"
+                    />
+                  ) : (
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#242B38] bg-[#0B0D10] font-display text-[10px] font-bold text-[#B6F500]">
+                      {g.name.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <div className="truncate text-xs font-semibold text-white">
                       {g.name}{' '}
