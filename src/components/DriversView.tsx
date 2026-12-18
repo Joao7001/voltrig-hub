@@ -46,7 +46,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
         <div>
           <h2 className="font-display text-xl font-bold text-white">DRIVERS & ATUALIZAÇÕES</h2>
           <p className="text-xs text-zinc-400">
-            Verifica silenciosamente (sem popups) o que está desatualizado e permite atualizar só o que você escolher.
+            Verifica silenciosamente apenas drivers desatualizados no Windows Update (nunca mexe nos seus aplicativos).
           </p>
         </div>
 
@@ -64,7 +64,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#B6F500] px-4 py-1.5 text-xs font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
           >
             <SearchCheck className="h-4 w-4" />
-            {checking ? 'Verificando...' : 'Verificar o que está desatualizado'}
+            {checking ? 'Verificando Drivers...' : 'Verificar Drivers Desatualizados'}
           </button>
         </div>
       </div>
@@ -83,21 +83,21 @@ export function DriversView({ drivers, onRefresh }: Props) {
         </div>
       )}
 
-      {/* Pending Updates Table (shown cleanly in-app!) */}
+      {/* Pending Driver Updates Table */}
       {checkedOnce && (
         <div className="overflow-hidden rounded-xl border border-[#B6F500]/35 bg-[#11141A]">
           <div className="flex items-center justify-between border-b border-[#202632] bg-[#141913] px-4 py-2.5">
             <span className="font-display text-xs font-bold uppercase tracking-wider text-[#B6F500]">
-              Atualizações Disponíveis ({pendingUpdates.length})
+              Drivers com Atualização Disponível ({pendingUpdates.length})
             </span>
             <span className="text-[11px] text-zinc-400">
-              Clique em Atualizar apenas no item que desejar
+              Somente drivers oficiais do Windows Update
             </span>
           </div>
 
           {pendingUpdates.length === 0 ? (
             <div className="p-5 text-center text-xs text-zinc-400">
-              Tudo atualizado! Nenhuma atualização pendente encontrada no Windows Update ou Winget.
+              Todos os drivers estão atualizados segundo o Windows Update. Você também pode conferir os sites oficiais abaixo (NVIDIA, AMD, Intel, Realtek).
             </div>
           ) : (
             <table className="w-full text-left text-xs">

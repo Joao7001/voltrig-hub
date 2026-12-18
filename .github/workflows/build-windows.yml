@@ -37,7 +37,7 @@ jobs:
           releaseBody: |
             ## VoltRig — Gaming Optimizer Hub
             Instalador oficial para Windows (V2 Topbar Gamer, zero CMD piscando, atualização automática integrada).
-            - **Download Direto (.exe):** `VoltRig_0.1.7_x64-setup.exe`
+            - **Download Direto (.exe):** `VoltRig_0.1.8_x64-setup.exe`
           releaseDraft: false
           prerelease: false
           overwriteRelease: true

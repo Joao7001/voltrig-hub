@@ -279,20 +279,12 @@ export const api = {
     if (isTauriRuntime()) return invoke('check_pending_updates');
     return [
       {
-        id: 'NVIDIA.GeForceExperience',
-        name: 'NVIDIA App / Driver Game Ready',
-        current_version: '566.14',
-        available_version: '566.36',
-        source: 'Winget (winget)',
-        category: 'Aplicativo',
-      },
-      {
-        id: 'Discord.Discord',
-        name: 'Discord',
-        current_version: '1.0.9168',
-        available_version: '1.0.9175',
-        source: 'Winget (winget)',
-        category: 'Aplicativo',
+        id: 'drv-update-1',
+        name: 'NVIDIA - Display - 32.0.15.6636',
+        current_version: 'Instalado',
+        available_version: '12/2026',
+        source: 'Windows Driver',
+        category: 'Driver',
       },
     ];
   },
