@@ -1,0 +1,185 @@
+use serde::{Deserialize, Serialize};
+use std::process::Command;
+use sysinfo::{Components, CpuRefreshKind, Disks, RefreshKind, System};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThermalSensor {
+    pub label: String,
+    pub temp_c: f32,
+    pub max_c: Option<f32>,
+    pub status: String, // "Normal", "Atenção", "Crítico"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuTelemetry {
+    pub name: String,
+    pub usage_percent: Option<f32>,
+    pub temp_c: Option<f32>,
+    pub vram_used_mb: Option<f32>,
+    pub vram_total_mb: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiskTelemetry {
+    pub name: String,
+    pub mount_point: String,
+    pub total_gb: f64,
+    pub free_gb: f64,
+    pub used_percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HardwareTelemetry {
+    pub cpu_brand: String,
+    pub cpu_usage_percent: f32,
+    pub cpu_cores_usage: Vec<f32>,
+    pub cpu_freq_mhz: u64,
+    pub ram_used_percent: f64,
+    pub ram_used_gb: f64,
+    pub ram_total_gb: f64,
+    pub gpu: Option<GpuTelemetry>,
+    pub sensors: Vec<ThermalSensor>,
+    pub disks: Vec<DiskTelemetry>,
+    pub os_name: String,
+}
+
+fn temp_status(t: f32) -> String {
+    if t >= 85.0 {
+        "Crítico".to_string()
+    } else if t >= 70.0 {
+        "Atenção".to_string()
+    } else {
+        "Normal".to_string()
+    }
+}
+
+fn query_nvidia_gpu() -> Option<GpuTelemetry> {
+    let out = Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let line = String::from_utf8_lossy(&out.stdout).lines().next()?.trim().to_string();
+    let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+    if parts.len() >= 5 {
+        return Some(GpuTelemetry {
+            name: parts[0].to_string(),
+            usage_percent: parts[1].parse().ok(),
+            temp_c: parts[2].parse().ok(),
+            vram_used_mb: parts[3].parse().ok(),
+            vram_total_mb: parts[4].parse().ok(),
+        });
+    }
+    None
+}
+
+pub fn get_hardware_telemetry() -> HardwareTelemetry {
+    let mut sys = System::new_with_specifics(
+        RefreshKind::nothing()
+            .with_cpu(CpuRefreshKind::everything())
+            .with_memory(sysinfo::MemoryRefreshKind::everything()),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    sys.refresh_cpu_all();
+    sys.refresh_memory();
+
+    let cpus = sys.cpus();
+    let cpu_brand = cpus
+        .first()
+        .map(|c| c.brand().trim().to_string())
+        .unwrap_or_else(|| "CPU".to_string());
+    let cpu_usage_percent = (sys.global_cpu_usage() * 10.0).round() / 10.0;
+    let cpu_cores_usage: Vec<f32> = cpus
+        .iter()
+        .map(|c| (c.cpu_usage() * 10.0).round() / 10.0)
+        .collect();
+    let cpu_freq_mhz = cpus.first().map(|c| c.frequency()).unwrap_or(0);
+
+    let ram_total_gb = sys.total_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
+    let ram_used_gb = sys.used_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
+    let ram_used_percent = if ram_total_gb > 0.0 {
+        (ram_used_gb / ram_total_gb) * 100.0
+    } else {
+        0.0
+    };
+
+    let components = Components::new_with_refreshed_list();
+    let mut sensors: Vec<ThermalSensor> = components
+        .iter()
+        .filter_map(|c| {
+            let t = c.temperature()?;
+            if t <= 0.0 || t > 150.0 {
+                return None;
+            }
+            Some(ThermalSensor {
+                label: c.label().to_string(),
+                temp_c: (t * 10.0).round() / 10.0,
+                max_c: c.max().map(|m| (m * 10.0).round() / 10.0),
+                status: temp_status(t),
+            })
+        })
+        .collect();
+
+    let gpu = query_nvidia_gpu();
+    if let Some(ref g) = gpu {
+        if let Some(gt) = g.temp_c {
+            sensors.push(ThermalSensor {
+                label: format!("GPU ({})", g.name),
+                temp_c: gt,
+                max_c: Some(90.0),
+                status: temp_status(gt),
+            });
+        }
+    }
+
+    let disks_list = Disks::new_with_refreshed_list();
+    let disks: Vec<DiskTelemetry> = disks_list
+        .iter()
+        .filter(|d| d.total_space() > 0)
+        .map(|d| {
+            let total_gb = d.total_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let free_gb = d.available_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let used_percent = ((total_gb - free_gb) / total_gb) * 100.0;
+            DiskTelemetry {
+                name: d.name().to_string_lossy().to_string(),
+                mount_point: d.mount_point().to_string_lossy().to_string(),
+                total_gb: (total_gb * 10.0).round() / 10.0,
+                free_gb: (free_gb * 10.0).round() / 10.0,
+                used_percent: (used_percent * 10.0).round() / 10.0,
+            }
+        })
+        .collect();
+
+    let os_name = System::long_os_version().unwrap_or_else(|| std::env::consts::OS.to_string());
+
+    HardwareTelemetry {
+        cpu_brand,
+        cpu_usage_percent,
+        cpu_cores_usage,
+        cpu_freq_mhz,
+        ram_used_percent: (ram_used_percent * 10.0).round() / 10.0,
+        ram_used_gb: (ram_used_gb * 10.0).round() / 10.0,
+        ram_total_gb: (ram_total_gb * 10.0).round() / 10.0,
+        gpu,
+        sensors,
+        disks,
+        os_name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn telemetry_reads_cpu_and_ram() {
+        let t = get_hardware_telemetry();
+        assert!(t.ram_total_gb > 0.0);
+        assert!(!t.cpu_cores_usage.is_empty());
+    }
+}

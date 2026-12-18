@@ -1,0 +1,193 @@
+use serde::{Deserialize, Serialize};
+use std::process::Command;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriverInfo {
+    pub id: String,
+    pub device_name: String,
+    pub device_class: String,
+    pub provider: String,
+    pub version: String,
+    pub date: String,
+    pub hardware_id: String,
+    pub status: String,
+    pub official_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriverUpdateResult {
+    pub success: bool,
+    pub method: String,
+    pub output: String,
+}
+
+fn vendor_url(name: &str, provider: &str, hw_id: &str) -> Option<String> {
+    let combined = format!("{} {} {}", name, provider, hw_id).to_lowercase();
+    if combined.contains("nvidia") || combined.contains("ven_10de") {
+        Some("https://www.nvidia.com/Download/index.aspx".to_string())
+    } else if combined.contains("amd") || combined.contains("radeon") || combined.contains("ven_1002") {
+        Some("https://www.amd.com/en/support".to_string())
+    } else if combined.contains("intel") || combined.contains("ven_8086") {
+        Some("https://www.intel.com/content/www/us/en/support/detect.html".to_string())
+    } else if combined.contains("realtek") || combined.contains("ven_10ec") {
+        Some("https://www.realtek.com/en/downloads".to_string())
+    } else {
+        None
+    }
+}
+
+pub fn list_drivers() -> Vec<DriverInfo> {
+    #[cfg(target_os = "windows")]
+    {
+        list_drivers_windows()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        list_drivers_linux()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn list_drivers_windows() -> Vec<DriverInfo> {
+    let script = r#"
+    Get-CimInstance Win32_PnPSignedDriver |
+      Where-Object { $_.DeviceName -and ($_.DeviceClass -in @('DISPLAY','MEDIA','NET','SCSIADAPTER','USB','SYSTEM','HIDCLASS')) } |
+      Select-Object -First 60 DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
+      ConvertTo-Json -Compress
+    "#;
+
+    let mut list = Vec::new();
+    if let Ok(out) = Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout);
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let arr = match val {
+                serde_json::Value::Array(a) => a,
+                obj @ serde_json::Value::Object(_) => vec![obj],
+                _ => vec![],
+            };
+            for (idx, item) in arr.into_iter().enumerate() {
+                let name = item["DeviceName"].as_str().unwrap_or("").to_string();
+                let cls = item["DeviceClass"].as_str().unwrap_or("OTHER").to_string();
+                let provider = item["DriverProviderName"].as_str().unwrap_or("Microsoft").to_string();
+                let version = item["DriverVersion"].as_str().unwrap_or("—").to_string();
+                let date = item["DriverDate"].as_str().unwrap_or("—").to_string();
+                let hw_id = item["HardWareID"].as_str().unwrap_or("").to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                let url = vendor_url(&name, &provider, &hw_id);
+                list.push(DriverInfo {
+                    id: format!("drv-{}", idx),
+                    device_name: name,
+                    device_class: cls,
+                    provider,
+                    version,
+                    date: date.chars().take(10).collect(),
+                    hardware_id: hw_id,
+                    status: "Assinado / OK".to_string(),
+                    official_url: url,
+                });
+            }
+        }
+    }
+    list
+}
+
+#[cfg(not(target_os = "windows"))]
+fn list_drivers_linux() -> Vec<DriverInfo> {
+    let mut list = Vec::new();
+    if let Ok(out) = Command::new("lspci").args(["-k"]).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut current_name = String::new();
+        let mut current_cls = String::new();
+        let mut idx = 0usize;
+
+        for line in text.lines() {
+            if !line.starts_with('\t') && !line.starts_with(' ') && !line.is_empty() {
+                if let Some((_slot, rest)) = line.split_once(' ') {
+                    if let Some((cls, name)) = rest.split_once(':') {
+                        current_cls = cls.trim().to_string();
+                        current_name = name.trim().to_string();
+                    }
+                }
+            } else if line.contains("Kernel driver in use:") && !current_name.is_empty() {
+                let drv = line
+                    .split("Kernel driver in use:")
+                    .nth(1)
+                    .unwrap_or("kernel")
+                    .trim()
+                    .to_string();
+                let url = vendor_url(&current_name, &drv, "");
+                list.push(DriverInfo {
+                    id: format!("pci-{}", idx),
+                    device_name: current_name.clone(),
+                    device_class: current_cls.clone(),
+                    provider: format!("Kernel ({})", drv),
+                    version: "Kernel Built-in".to_string(),
+                    date: "—".to_string(),
+                    hardware_id: drv,
+                    status: "Ativo".to_string(),
+                    official_url: url,
+                });
+                idx += 1;
+            }
+        }
+    }
+    list
+}
+
+pub fn trigger_system_driver_update() -> DriverUpdateResult {
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Trigger Windows Update scan + Winget upgrades
+        let win_up = Command::new("UsoClient").arg("StartScan").output();
+        let winget = Command::new("winget")
+            .args(["upgrade", "--all", "--accept-source-agreements", "--accept-package-agreements"])
+            .output();
+
+        let mut msg = String::new();
+        if win_up.is_ok() {
+            msg.push_str("Windows Update (UsoClient StartScan) acionado para buscar drivers oficiais.\n");
+        }
+        match winget {
+            Ok(out) => {
+                let s = String::from_utf8_lossy(&out.stdout);
+                msg.push_str(&s);
+                DriverUpdateResult {
+                    success: true,
+                    method: "Windows Update + Winget".to_string(),
+                    output: msg,
+                }
+            }
+            Err(e) => DriverUpdateResult {
+                success: win_up.is_ok(),
+                method: "Windows Update".to_string(),
+                output: format!("{}\nWinget indisponível: {}", msg, e),
+            },
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let fwupd = Command::new("fwupdmgr").args(["get-updates"]).output();
+        match fwupd {
+            Ok(out) => DriverUpdateResult {
+                success: out.status.success(),
+                method: "fwupdmgr (Linux Firmware/Drivers)".to_string(),
+                output: format!(
+                    "{}\n{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                ),
+            },
+            Err(_) => DriverUpdateResult {
+                success: false,
+                method: "Linux Kernel / APT".to_string(),
+                output: "fwupdmgr não instalado. Use o gerenciador de pacotes da distro (apt/pacman) ou os links oficiais NVIDIA/AMD/Intel.".to_string(),
+            },
+        }
+    }
+}
