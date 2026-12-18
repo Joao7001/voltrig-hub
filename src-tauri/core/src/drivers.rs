@@ -54,9 +54,9 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
       Where-Object {
         $_.DeviceName -and
         ($_.DeviceClass -in @('DISPLAY','MEDIA','NET','SCSIADAPTER','SYSTEM')) -and
-        $_.DeviceName -notmatch 'WAN Miniport|Xvdd|Kernel Debug|Virtual|Hyper-V|RAS Async|Bluetooth Device \(Personal'
+        $_.DeviceName -notmatch 'WAN Miniport|Xvdd|Kernel Debug|Virtual|Hyper-V|RAS Async|Motherboard resources|ACPI|Plug and Play|Redirector|System Management BIOS|Basic Render|UEFI-Compliant|High precision event timer|Streaming Service Proxy|Processor Container|Windows Management Interface'
       } |
-      Select-Object -First 40 DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
+      Select-Object DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
       ConvertTo-Json -Compress
     "#;
 

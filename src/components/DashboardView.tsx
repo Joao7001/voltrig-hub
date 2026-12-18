@@ -5,15 +5,38 @@ import {
   HardDrive,
   MemoryStick,
   Monitor,
+  Play,
   Settings,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { formatBytes, formatMb, isTauriRuntime } from '../api/bridge';
+import { api, formatBytes, formatMb, isTauriRuntime } from '../api/bridge';
 import type { HardwareTelemetry, HubTab, InstalledApp, JunkCategory } from '../types';
 import { getGameBannerUrl, getGameCoverUrl } from '../utils/gameCovers';
 import { CircularGauge } from './Charts';
+
+interface BoostConfig {
+  enabled: boolean;
+  freeRam: boolean;
+  cleanTemp: boolean;
+}
+
+const DEFAULT_BOOST: BoostConfig = {
+  enabled: true,
+  freeRam: true,
+  cleanTemp: false,
+};
+
+function loadBoostPrefs(): Record<string, BoostConfig> {
+  try {
+    const raw = localStorage.getItem('voltrig_boost_prefs_v1');
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 interface Props {
   telemetry: HardwareTelemetry | null;
@@ -25,7 +48,7 @@ interface Props {
   appsCount: number;
   driversCount: number;
   onNavigate: (tab: HubTab) => void;
-  onQuickOptimizeRam: () => void;
+  onQuickOptimizeRam: () => Promise<void> | void;
   optimizingRam: boolean;
 }
 
@@ -47,32 +70,71 @@ export function DashboardView({
   );
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [boostNotice, setBoostNotice] = useState<string | null>(null);
+  const [boostModalOpen, setBoostModalOpen] = useState(false);
+  const [boostPrefs, setBoostPrefs] = useState<Record<string, BoostConfig>>(loadBoostPrefs);
 
   const featuredGame =
     sortedGames.find((g) => g.id === selectedGameId) ?? sortedGames[0] ?? null;
 
+  const currentBoost: BoostConfig = featuredGame
+    ? boostPrefs[featuredGame.id] ?? DEFAULT_BOOST
+    : DEFAULT_BOOST;
+
+  const updateCurrentBoost = (patch: Partial<BoostConfig>) => {
+    if (!featuredGame) return;
+    setBoostPrefs((prev) => {
+      const next = {
+        ...prev,
+        [featuredGame.id]: { ...(prev[featuredGame.id] ?? DEFAULT_BOOST), ...patch },
+      };
+      try {
+        localStorage.setItem('voltrig_boost_prefs_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
   const totalJunkBytes = junk.reduce((acc, item) => acc + item.size_bytes, 0);
 
   const handleBoostAndLaunch = async () => {
-    await onQuickOptimizeRam();
+    const actions: string[] = [];
+
+    if (currentBoost.enabled) {
+      if (currentBoost.freeRam) {
+        await onQuickOptimizeRam();
+        actions.push('RAM liberada');
+      }
+      if (currentBoost.cleanTemp) {
+        const safePaths = junk.filter((c) => c.safe_by_default && c.size_bytes > 0).map((c) => c.path);
+        if (safePaths.length > 0) {
+          await api.cleanJunkPaths(safePaths);
+          actions.push('Temporários limpos');
+        }
+      }
+    }
+
     if (featuredGame && featuredGame.id.startsWith('steam-') && isTauriRuntime()) {
       const appid = featuredGame.id.replace('steam-', '');
       try {
         await open(`steam://rungameid/${appid}`);
-        setBoostNotice(`RAM otimizada! Iniciando ${featuredGame.name}...`);
+        setBoostNotice(
+          actions.length > 0
+            ? `${actions.join(' + ')}! Iniciando ${featuredGame.name}...`
+            : `Iniciando ${featuredGame.name} sem boost...`
+        );
         return;
       } catch {
-        // fallback to notice below
+        // fallback below
       }
     }
+
     setBoostNotice(
-      featuredGame
-        ? `RAM otimizada! ${featuredGame.name} pronto para jogar.`
-        : 'Memória RAM otimizada para jogar!'
+      actions.length > 0
+        ? `${actions.join(' + ')}! ${featuredGame?.name ?? 'PC'} pronto para jogar.`
+        : `${featuredGame?.name ?? 'Jogo'} pronto para iniciar (boost desativado).`
     );
   };
 
-  // Mini CPU sparkline path
   const cpuPts = cpuHistory.length > 1 ? cpuHistory : [10, 14];
   const cpuCoords = cpuPts
     .map((v, i) => {
@@ -85,11 +147,118 @@ export function DashboardView({
   const bannerUrl = featuredGame ? getGameBannerUrl(featuredGame) : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+    <div className="relative grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+      {/* Boost Configuration Modal */}
+      {boostModalOpen && featuredGame && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-[#283040] bg-[#11141A] p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#1E2430] pb-3">
+              <div>
+                <h3 className="font-display text-base font-bold uppercase text-white">
+                  Configurar Boost — {featuredGame.name}
+                </h3>
+                <p className="text-[11px] text-zinc-400">
+                  Escolha o que o VoltRig deve fazer ao clicar em Jogar
+                </p>
+              </div>
+              <button
+                onClick={() => setBoostModalOpen(false)}
+                className="rounded-md p-1 text-zinc-400 hover:bg-[#1B202B] hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {/* Master Toggle */}
+              <div
+                onClick={() => updateCurrentBoost({ enabled: !currentBoost.enabled })}
+                className="flex cursor-pointer items-center justify-between rounded-lg border border-[#242B38] bg-[#0B0D10] p-3.5"
+              >
+                <div>
+                  <div className="text-sm font-bold text-white">Ativar Boost neste jogo</div>
+                  <div className="text-[11px] text-zinc-400">
+                    Desative se quiser apenas abrir o jogo sem otimizar
+                  </div>
+                </div>
+                <div
+                  className={`relative h-5 w-9 rounded-full transition ${
+                    currentBoost.enabled ? 'bg-[#B6F500]' : 'bg-[#262E3C]'
+                  }`}
+                >
+                  <div
+                    className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${
+                      currentBoost.enabled ? 'left-4.5 bg-[#090B0E]' : 'left-0.5 bg-zinc-400'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* Sub-options */}
+              <div className={`space-y-2 transition ${currentBoost.enabled ? 'opacity-100' : 'pointer-events-none opacity-40'}`}>
+                <div
+                  onClick={() => updateCurrentBoost({ freeRam: !currentBoost.freeRam })}
+                  className="flex cursor-pointer items-center justify-between rounded-lg border border-[#1E2430] bg-[#141820] p-3"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-white">Liberar Memória RAM Ociosa</div>
+                    <div className="text-[11px] text-zinc-500">
+                      Reduz consumo em segundo plano com segurança
+                    </div>
+                  </div>
+                  <div
+                    className={`relative h-5 w-9 rounded-full transition ${
+                      currentBoost.freeRam ? 'bg-[#B6F500]' : 'bg-[#262E3C]'
+                    }`}
+                  >
+                    <div
+                      className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${
+                        currentBoost.freeRam ? 'left-4.5 bg-[#090B0E]' : 'left-0.5 bg-zinc-400'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  onClick={() => updateCurrentBoost({ cleanTemp: !currentBoost.cleanTemp })}
+                  className="flex cursor-pointer items-center justify-between rounded-lg border border-[#1E2430] bg-[#141820] p-3"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-white">Limpar Temporários Seguros</div>
+                    <div className="text-[11px] text-zinc-500">
+                      Remove arquivos temp antes de iniciar ({formatBytes(totalJunkBytes)})
+                    </div>
+                  </div>
+                  <div
+                    className={`relative h-5 w-9 rounded-full transition ${
+                      currentBoost.cleanTemp ? 'bg-[#B6F500]' : 'bg-[#262E3C]'
+                    }`}
+                  >
+                    <div
+                      className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${
+                        currentBoost.cleanTemp ? 'left-4.5 bg-[#090B0E]' : 'left-0.5 bg-zinc-400'
+                      }`}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                onClick={() => setBoostModalOpen(false)}
+                className="rounded-lg bg-[#B6F500] px-5 py-2 text-xs font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] cursor-pointer"
+              >
+                Salvar Preferências
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LEFT 8 COLS: Featured Game Hero + My Library Strip */}
-      <div className="space-y-5 lg:col-span-8">
-        {/* Cinematic Featured Game Banner */}
-        <div className="relative flex min-h-[320px] flex-col justify-end overflow-hidden rounded-xl border border-[#222834] bg-[#11151C] p-6">
+      <div className="flex flex-col justify-between gap-5 lg:col-span-8">
+        <div className="relative flex min-h-[380px] flex-1 flex-col justify-end overflow-hidden rounded-xl border border-[#222834] bg-[#11151C] p-7">
           {bannerUrl && (
             <img
               src={bannerUrl}
@@ -97,7 +266,7 @@ export function DashboardView({
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-75 transition duration-500"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-80 transition duration-500"
             />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#090B0E] via-[#090B0E]/75 to-transparent" />
@@ -107,8 +276,14 @@ export function DashboardView({
             {featuredGame ? (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-                  <span className="rounded bg-[#B6F500]/15 px-2.5 py-1 text-[#B6F500] border border-[#B6F500]/30">
-                    ✓ PRONTO PARA OTIMIZAR
+                  <span
+                    className={`rounded border px-2.5 py-1 ${
+                      currentBoost.enabled
+                        ? 'border-[#B6F500]/30 bg-[#B6F500]/15 text-[#B6F500]'
+                        : 'border-zinc-600/40 bg-zinc-800/70 text-zinc-300'
+                    }`}
+                  >
+                    {currentBoost.enabled ? '✓ BOOST ATIVO' : 'BOOST DESATIVADO'}
                   </span>
                   <span className="rounded bg-[#151A22]/90 px-2.5 py-1 text-zinc-200 border border-[#272E3C]">
                     {featuredGame.source}
@@ -133,14 +308,22 @@ export function DashboardView({
                     disabled={optimizingRam}
                     className="inline-flex items-center gap-2.5 rounded-lg bg-[#B6F500] px-6 py-3 font-display text-sm font-extrabold uppercase tracking-wider text-[#090B0E] shadow-[0_0_28px_rgba(182,245,0,0.25)] transition hover:bg-[#c8ff26] disabled:opacity-60 cursor-pointer"
                   >
-                    <Zap className="h-4 w-4 fill-current" />
-                    {optimizingRam ? 'OTIMIZANDO...' : 'BOOST & JOGAR'}
+                    {currentBoost.enabled ? (
+                      <Zap className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="h-4 w-4 fill-current" />
+                    )}
+                    {optimizingRam
+                      ? 'OTIMIZANDO...'
+                      : currentBoost.enabled
+                      ? 'BOOST & JOGAR'
+                      : 'JOGAR (SEM BOOST)'}
                   </button>
 
                   <button
-                    onClick={() => onNavigate('apps')}
-                    title="Gerenciar / Desinstalar"
-                    className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#2C3444] bg-[#141820]/90 text-zinc-300 transition hover:border-[#B6F500]/50 hover:text-white cursor-pointer"
+                    onClick={() => setBoostModalOpen(true)}
+                    title="Configurar opções de Boost deste jogo"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#2C3444] bg-[#141820]/90 text-zinc-300 transition hover:border-[#B6F500]/60 hover:text-[#B6F500] cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
                   </button>
@@ -171,7 +354,7 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* My Library & Games Horizontal Tiles */}
+        {/* My Library & Games Poster Tiles */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -199,31 +382,30 @@ export function DashboardView({
                     setSelectedGameId(game.id);
                     setBoostNotice(null);
                   }}
-                  className={`group cursor-pointer overflow-hidden rounded-lg border bg-[#12161D] transition ${
+                  className={`group relative aspect-[3/4] cursor-pointer overflow-hidden rounded-lg border bg-[#12161D] transition ${
                     isSelected
                       ? 'border-[#B6F500] ring-1 ring-[#B6F500]/40'
                       : 'border-[#222834] hover:border-[#B6F500]/50'
                   }`}
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0D10]">
-                    {cover ? (
-                      <img
-                        src={cover}
-                        alt={game.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center font-display text-xs font-bold text-zinc-500">
-                        {game.source}
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-2">
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt={game.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center font-display text-xs font-bold text-zinc-500">
+                      {game.source}
+                    </div>
+                  )}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090B0E] via-[#090B0E]/35 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-2.5">
                     <div className="truncate text-[11px] font-bold text-white group-hover:text-[#B6F500]">
                       {game.name}
                     </div>
-                    <div className="font-mono-tech text-[10px] text-zinc-500">
+                    <div className="font-mono-tech text-[10px] text-zinc-400">
                       {game.size_mb > 0 ? formatMb(game.size_mb) : game.source}
                     </div>
                   </div>
@@ -353,7 +535,7 @@ export function DashboardView({
 
         {/* Internet Ping */}
         <div className="flex items-center justify-between rounded-lg border border-[#1E2430] bg-[#0B0D10] px-3.5 py-2.5 text-xs">
-          <span className="text-zinc-300 font-semibold">Ping Internet</span>
+          <span className="font-semibold text-zinc-300">Ping Internet</span>
           <span className="font-mono-tech font-bold text-[#B6F500]">
             {pingMs != null
               ? `${pingMs} ms (${pingMs <= 40 ? 'Excelente' : pingMs <= 90 ? 'Bom' : 'Alto'})`

@@ -1,3 +1,4 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
 import {
@@ -7,8 +8,11 @@ import {
   HardDrive,
   LayoutGrid,
   MemoryStick,
+  Minus,
   RefreshCw,
+  Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import voltRigLogo from './assets/voltrig-logo.jpg';
@@ -161,42 +165,85 @@ export function App() {
   const maxTemp = telemetry?.sensors.reduce((m, s) => Math.max(m, s.temp_c), 0) ?? 0;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0A0C0F] text-zinc-200 select-none">
-      {/* Top Hardware Strip */}
-      <div className="flex h-7 shrink-0 items-center justify-between border-b border-[#191E27] bg-[#07090C] px-5 text-[11px]">
-        <span className="font-mono-tech text-zinc-500 whitespace-nowrap">
-          VOLTRIG GAMING HUB • 100% LOCAL
-        </span>
-        <div className="font-mono-tech flex items-center gap-3 text-zinc-400 whitespace-nowrap">
-          <span>
-            CPU: <strong className="text-white">{telemetry ? `${telemetry.cpu_usage_percent}%` : '—'}</strong>
-            {telemetry ? ` | ${(telemetry.cpu_freq_mhz / 1000).toFixed(1)} GHz` : ''}
+    <div className="flex h-screen w-screen flex-col overflow-hidden border border-[#1E242E] bg-[#0A0C0F] text-zinc-200 select-none">
+      {/* Integrated Frameless Titlebar + Top Hardware Strip */}
+      <div
+        data-tauri-drag-region
+        className="flex h-8 shrink-0 items-center justify-between border-b border-[#191E27] bg-[#07090C] pl-4 text-[11px]"
+      >
+        <div data-tauri-drag-region className="flex items-center gap-2 whitespace-nowrap">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#B6F500]" />
+          <span data-tauri-drag-region className="font-mono-tech text-zinc-500">
+            VOLTRIG GAMING HUB • 100% LOCAL
           </span>
-          <span className="text-zinc-700">|</span>
-          <span>
-            GPU:{' '}
-            <strong className="text-white">
-              {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
+        </div>
+
+        <div className="flex h-full items-center gap-4">
+          <div
+            data-tauri-drag-region
+            className="font-mono-tech flex items-center gap-3 text-zinc-400 whitespace-nowrap"
+          >
+            <span data-tauri-drag-region>
+              CPU: <strong className="text-white">{telemetry ? `${telemetry.cpu_usage_percent}%` : '—'}</strong>
+              {telemetry ? ` | ${(telemetry.cpu_freq_mhz / 1000).toFixed(1)} GHz` : ''}
+            </span>
+            <span className="text-zinc-700">|</span>
+            <span data-tauri-drag-region>
+              GPU:{' '}
+              <strong className="text-white">
+                {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
+              </strong>
+            </span>
+            <span className="text-zinc-700">|</span>
+            <span data-tauri-drag-region>
+              RAM:{' '}
+              <strong className="text-white">
+                {telemetry ? `${telemetry.ram_used_gb} / ${telemetry.ram_total_gb} GB (${telemetry.ram_used_percent}%)` : '—'}
+              </strong>
+            </span>
+            <span className="text-zinc-700">|</span>
+            <span data-tauri-drag-region>
+              PING:{' '}
+              <strong className={pingMs != null && pingMs > 100 ? 'text-amber-400' : 'text-[#B6F500]'}>
+                {pingMs != null ? `${pingMs} ms` : '—'}
+              </strong>
+            </span>
+            <span className="text-zinc-700">|</span>
+            <strong
+              data-tauri-drag-region
+              className={maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'}
+            >
+              {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
             </strong>
-          </span>
-          <span className="text-zinc-700">|</span>
-          <span>
-            RAM:{' '}
-            <strong className="text-white">
-              {telemetry ? `${telemetry.ram_used_gb} / ${telemetry.ram_total_gb} GB (${telemetry.ram_used_percent}%)` : '—'}
-            </strong>
-          </span>
-          <span className="text-zinc-700">|</span>
-          <span>
-            PING:{' '}
-            <strong className={pingMs != null && pingMs > 100 ? 'text-amber-400' : 'text-[#B6F500]'}>
-              {pingMs != null ? `${pingMs} ms` : '—'}
-            </strong>
-          </span>
-          <span className="text-zinc-700">|</span>
-          <strong className={maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'}>
-            {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
-          </strong>
+          </div>
+
+          {/* Custom Window Controls */}
+          <div className="flex h-full items-center border-l border-[#191E27]">
+            <button
+              type="button"
+              onClick={() => isTauriRuntime() && getCurrentWindow().minimize()}
+              title="Minimizar"
+              className="flex h-full w-10 items-center justify-center text-zinc-400 transition hover:bg-[#191E27] hover:text-white cursor-pointer"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => isTauriRuntime() && getCurrentWindow().toggleMaximize()}
+              title="Maximizar / Restaurar"
+              className="flex h-full w-10 items-center justify-center text-zinc-400 transition hover:bg-[#191E27] hover:text-white cursor-pointer"
+            >
+              <Square className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => isTauriRuntime() && getCurrentWindow().close()}
+              title="Fechar"
+              className="flex h-full w-10 items-center justify-center text-zinc-400 transition hover:bg-red-500/20 hover:text-red-400 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -239,7 +286,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.2.3</span>
+          <span className="font-mono-tech">v0.2.4</span>
         </button>
       </header>
 

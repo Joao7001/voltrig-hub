@@ -110,14 +110,17 @@ export function ThermalView({ telemetry, cpuHistory, tempHistory, gpuTempHistory
         </div>
 
         {/* Right Column: 60s History Chart + VRAM + Storage */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className="flex flex-col justify-between gap-4 lg:col-span-7">
           {/* Real-Time Temperature / Load History */}
-          <div className="rounded-xl border border-[#202632] bg-[#11141A] p-5">
+          <div className="flex flex-1 flex-col justify-between rounded-xl border border-[#202632] bg-[#11141A] p-5">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-xs font-bold uppercase tracking-wider text-white">
                 <Flame className="h-4 w-4 text-[#B6F500]" />
                 MONITORAMENTO EM TEMPO REAL (60s)
               </div>
+              <span className="font-mono-tech text-[11px] text-zinc-500">
+                {telemetry.os_name}
+              </span>
             </div>
 
             {cpuHasTemp || gpuTemp != null ? (
@@ -127,14 +130,14 @@ export function ThermalView({ telemetry, cpuHistory, tempHistory, gpuTempHistory
                   ...(gpuTemp != null ? [{ data: gpuTempHistory, color: '#38BDF8', name: 'GPU Temp' }] : []),
                 ]}
                 max={100}
-                height={180}
+                height={230}
                 unit="°C"
               />
             ) : (
               <RollingAreaChart
                 series={[{ data: cpuHistory, color: '#B6F500', name: 'Uso CPU' }]}
                 max={100}
-                height={180}
+                height={230}
                 unit="%"
               />
             )}
