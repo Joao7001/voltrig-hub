@@ -33,6 +33,11 @@ fn is_critical_process(name: &str) -> bool {
     let n = name.to_lowercase();
     let critical = [
         "system",
+        "memory compression",
+        "registry",
+        "ntoskrnl.exe",
+        "msmpeng.exe",
+        "audiodg.exe",
         "smss.exe",
         "csrss.exe",
         "wininit.exe",

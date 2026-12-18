@@ -51,8 +51,12 @@ pub fn list_drivers() -> Vec<DriverInfo> {
 fn list_drivers_windows() -> Vec<DriverInfo> {
     let script = r#"
     Get-CimInstance Win32_PnPSignedDriver |
-      Where-Object { $_.DeviceName -and ($_.DeviceClass -in @('DISPLAY','MEDIA','NET','SCSIADAPTER','USB','SYSTEM','HIDCLASS')) } |
-      Select-Object -First 60 DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
+      Where-Object {
+        $_.DeviceName -and
+        ($_.DeviceClass -in @('DISPLAY','MEDIA','NET','SCSIADAPTER','SYSTEM')) -and
+        $_.DeviceName -notmatch 'WAN Miniport|Xvdd|Kernel Debug|Virtual|Hyper-V|RAS Async|Bluetooth Device \(Personal'
+      } |
+      Select-Object -First 40 DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
       ConvertTo-Json -Compress
     "#;
 
@@ -69,11 +73,28 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
                 _ => vec![],
             };
             for (idx, item) in arr.into_iter().enumerate() {
-                let name = item["DeviceName"].as_str().unwrap_or("").to_string();
+                let name = item["DeviceName"].as_str().unwrap_or("").trim().to_string();
                 let cls = item["DeviceClass"].as_str().unwrap_or("OTHER").to_string();
                 let provider = item["DriverProviderName"].as_str().unwrap_or("Microsoft").to_string();
                 let version = item["DriverVersion"].as_str().unwrap_or("—").to_string();
-                let date = item["DriverDate"].as_str().unwrap_or("—").to_string();
+                let raw_date = item["DriverDate"].as_str().unwrap_or("—");
+                let date = if let Some(start) = raw_date.find('(') {
+                    let ms_str: String = raw_date[start + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect();
+                    if let Ok(ms) = ms_str.parse::<i64>() {
+                        let secs = ms / 1000;
+                        let days = secs / 86400;
+                        let year = 1970 + (days / 365);
+                        let month = ((days % 365) / 30).clamp(1, 12);
+                        format!("{:02}/{}", month, year)
+                    } else {
+                        "—".to_string()
+                    }
+                } else {
+                    raw_date.chars().take(10).collect()
+                };
                 let hw_id = item["HardWareID"].as_str().unwrap_or("").to_string();
                 if name.is_empty() {
                     continue;
@@ -85,14 +106,22 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
                     device_class: cls,
                     provider,
                     version,
-                    date: date.chars().take(10).collect(),
+                    date,
                     hardware_id: hw_id,
-                    status: "Assinado / OK".to_string(),
+                    status: "OK".to_string(),
                     official_url: url,
                 });
             }
         }
     }
+    // Sort DISPLAY and MEDIA first so GPU and Audio appear at the top
+    list.sort_by_key(|d| match d.device_class.as_str() {
+        "DISPLAY" => 0,
+        "MEDIA" => 1,
+        "NET" => 2,
+        "SCSIADAPTER" => 3,
+        _ => 4,
+    });
     list
 }
 
