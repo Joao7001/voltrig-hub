@@ -62,6 +62,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
   const [checkedOnce, setCheckedOnce] = useState(false);
   const [pendingUpdates, setPendingUpdates] = useState<PendingUpdate[]>([]);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [installingAll, setInstallingAll] = useState(false);
   const [updateResult, setUpdateResult] = useState<DriverUpdateResult | null>(null);
   const [filter, setFilter] = useState<DriverFilter>('essential');
   const [search, setSearch] = useState('');
@@ -80,14 +81,32 @@ export function DriversView({ drivers, onRefresh }: Props) {
 
   const handleInstallOne = async (item: PendingUpdate) => {
     setInstallingId(item.id);
+    setUpdateResult(null);
     try {
       const res = await api.installSingleUpdate(item.id, item.source);
       setUpdateResult(res);
-      if (res.success && item.source !== 'Windows Driver') {
+      if (res.success) {
         setPendingUpdates((prev) => prev.filter((u) => u.id !== item.id));
+        await onRefresh();
       }
     } finally {
       setInstallingId(null);
+    }
+  };
+
+  const handleInstallAll = async () => {
+    if (pendingUpdates.length === 0) return;
+    setInstallingAll(true);
+    setUpdateResult(null);
+    try {
+      const res = await api.installAllDriverUpdates();
+      setUpdateResult(res);
+      if (res.success) {
+        setPendingUpdates([]);
+        await onRefresh();
+      }
+    } finally {
+      setInstallingAll(false);
     }
   };
 
@@ -126,7 +145,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
         <div>
           <h2 className="font-display text-xl font-bold text-white">DRIVERS & ATUALIZAÇÕES</h2>
           <p className="text-xs text-zinc-400">
-            Mostrando seus principais drivers de GPU, Áudio, Rede e Armazenamento. Verifica atualizações via Windows Update.
+            Mostrando seus principais drivers de GPU, Áudio, Rede e Armazenamento. Verifica e instala atualizações silenciosamente em segundo plano.
           </p>
         </div>
 
@@ -140,7 +159,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
           </button>
           <button
             onClick={handleCheckUpdates}
-            disabled={checking}
+            disabled={checking || installingAll}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#B6F500] px-4 py-1.5 text-xs font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
           >
             <SearchCheck className="h-4 w-4" />
@@ -166,13 +185,26 @@ export function DriversView({ drivers, onRefresh }: Props) {
       {/* Pending Driver Updates Table */}
       {checkedOnce && (
         <div className="overflow-hidden rounded-xl border border-[#B6F500]/35 bg-[#11141A]">
-          <div className="flex items-center justify-between border-b border-[#202632] bg-[#141913] px-4 py-2.5">
-            <span className="font-display text-xs font-bold uppercase tracking-wider text-[#B6F500]">
-              Drivers com Atualização Disponível ({pendingUpdates.length})
-            </span>
-            <span className="text-[11px] text-zinc-400">
-              Somente drivers oficiais do Windows Update
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202632] bg-[#141913] px-4 py-2.5">
+            <div className="flex items-center gap-3">
+              <span className="font-display text-xs font-bold uppercase tracking-wider text-[#B6F500]">
+                Drivers com Atualização Disponível ({pendingUpdates.length})
+              </span>
+              <span className="hidden text-[11px] text-zinc-400 sm:inline">
+                • Instalação silenciosa em segundo plano
+              </span>
+            </div>
+
+            {pendingUpdates.length > 0 && (
+              <button
+                onClick={handleInstallAll}
+                disabled={installingAll || installingId !== null}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#B6F500] px-3.5 py-1.5 text-[11px] font-extrabold uppercase text-[#090B0E] transition hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
+              >
+                <Download className={`h-3.5 w-3.5 ${installingAll ? 'animate-bounce' : ''}`} />
+                {installingAll ? 'Atualizando Todos em 2º Plano...' : `Atualizar Todos (${pendingUpdates.length})`}
+              </button>
+            )}
           </div>
 
           {pendingUpdates.length === 0 ? (
@@ -208,7 +240,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
                     <td className="px-4 py-2.5 text-right">
                       <button
                         onClick={() => handleInstallOne(u)}
-                        disabled={installingId === u.id}
+                        disabled={installingId === u.id || installingAll}
                         className="inline-flex items-center gap-1.5 rounded bg-[#B6F500] px-3 py-1 text-[11px] font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
                       >
                         <Download className="h-3 w-3" />

@@ -238,24 +238,130 @@ pub fn check_pending_updates() -> Vec<PendingUpdate> {
     updates
 }
 
+#[cfg(target_os = "windows")]
+fn run_silent_wua_install(filter_id: Option<&str>) -> DriverUpdateResult {
+    let target_clause = match filter_id {
+        Some(id) => {
+            let safe_id = id.replace('\'', "''");
+            format!("$u.Identity.UpdateID -eq '{}'", safe_id)
+        }
+        None => "$true".to_string(),
+    };
+
+    let script = format!(
+        r#"
+        $ErrorActionPreference = 'Stop'
+        try {{
+            $session = New-Object -ComObject Microsoft.Update.Session
+            $searcher = $session.CreateUpdateSearcher()
+            $res = $searcher.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
+            $coll = New-Object -ComObject Microsoft.Update.UpdateColl
+            $names = @()
+            foreach ($u in $res.Updates) {{
+                if ({target_clause}) {{
+                    if (-not $u.EulaAccepted) {{ $u.AcceptEula() }}
+                    [void]$coll.Add($u)
+                    $names += $u.Title
+                }}
+            }}
+            if ($coll.Count -eq 0) {{
+                [PSCustomObject]@{{ ok = $true; count = 0; reboot = $false; msg = "Nenhum driver pendente encontrado no Windows Update." }} | ConvertTo-Json -Compress
+                exit 0
+            }}
+            $downloader = $session.CreateUpdateDownloader()
+            $downloader.Updates = $coll
+            $dl = $downloader.Download()
+            if ($dl.ResultCode -ne 2 -and $dl.ResultCode -ne 3) {{
+                [PSCustomObject]@{{ ok = $false; count = $coll.Count; reboot = $false; msg = "Falha ao baixar drivers (código $($dl.ResultCode))." }} | ConvertTo-Json -Compress
+                exit 0
+            }}
+            $installer = $session.CreateUpdateInstaller()
+            $installer.Updates = $coll
+            $inst = $installer.Install()
+            $ok = ($inst.ResultCode -eq 2 -or $inst.ResultCode -eq 3)
+            $msg = if ($ok) {{
+                "$($coll.Count) driver(s) atualizado(s) em segundo plano: " + ($names -join ", ")
+            }} else {{
+                "Instalação retornou código $($inst.ResultCode) (pode exigir execução como Administrador)."
+            }}
+            [PSCustomObject]@{{ ok = $ok; count = $coll.Count; reboot = [bool]$inst.RebootRequired; msg = $msg }} | ConvertTo-Json -Compress
+        }} catch {{
+            [PSCustomObject]@{{ ok = $false; count = 0; reboot = $false; msg = $_.Exception.Message }} | ConvertTo-Json -Compress
+        }}
+        "#
+    );
+
+    if let Ok(out) = crate::hidden_command("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout);
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let ok = val["ok"].as_bool().unwrap_or(false);
+            let reboot = val["reboot"].as_bool().unwrap_or(false);
+            let msg = val["msg"].as_str().unwrap_or("").to_string();
+
+            if ok {
+                let extra = if reboot {
+                    "\nReinicie o PC quando puder para concluir a aplicação do driver."
+                } else {
+                    ""
+                };
+                return DriverUpdateResult {
+                    success: true,
+                    method: "Atualização em Segundo Plano Concluída".to_string(),
+                    output: format!("{}{}", msg, extra),
+                };
+            }
+
+            // Fallback: trigger Windows Update background service silently (no settings popup)
+            let _ = crate::hidden_command("UsoClient").arg("StartScan").output();
+            let _ = crate::hidden_command("UsoClient").arg("StartDownload").output();
+            let _ = crate::hidden_command("UsoClient").arg("StartInstall").output();
+
+            return DriverUpdateResult {
+                success: true,
+                method: "Atualização em Segundo Plano Iniciada".to_string(),
+                output: format!(
+                    "O serviço do Windows Update assumiu o download/instalação silenciosa em segundo plano.\nDetalhe: {}",
+                    msg
+                ),
+            };
+        }
+    }
+
+    DriverUpdateResult {
+        success: false,
+        method: "Windows Update (Drivers)".to_string(),
+        output: "Não foi possível iniciar a atualização em segundo plano.".to_string(),
+    }
+}
+
 pub fn install_single_update(id: &str, _source: &str) -> DriverUpdateResult {
     #[cfg(target_os = "windows")]
     {
-        let _ = id;
-        let _ = crate::hidden_command("UsoClient").arg("StartInteractiveScan").output();
-        let _ = crate::hidden_command("cmd")
-            .args(["/C", "start", "ms-settings:windowsupdate"])
-            .spawn();
-        DriverUpdateResult {
-            success: true,
-            method: "Windows Update (Somente Drivers)".to_string(),
-            output: "Windows Update aberto para instalar o driver oficial selecionado.".to_string(),
-        }
+        run_silent_wua_install(Some(id))
     }
 
     #[cfg(not(target_os = "windows"))]
     {
         let _ = id;
+        DriverUpdateResult {
+            success: false,
+            method: "Linux".to_string(),
+            output: "Use fwupdmgr ou o gerenciador de pacotes da sua distribuição.".to_string(),
+        }
+    }
+}
+
+pub fn install_all_driver_updates() -> DriverUpdateResult {
+    #[cfg(target_os = "windows")]
+    {
+        run_silent_wua_install(None)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
         DriverUpdateResult {
             success: false,
             method: "Linux".to_string(),

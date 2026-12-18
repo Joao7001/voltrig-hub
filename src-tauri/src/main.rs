@@ -69,6 +69,13 @@ async fn install_single_update(id: String, source: String) -> Result<drivers::Dr
 }
 
 #[tauri::command]
+async fn install_all_driver_updates() -> Result<drivers::DriverUpdateResult, String> {
+    tauri::async_runtime::spawn_blocking(drivers::install_all_driver_updates)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn get_memory_overview() -> Result<memory::MemoryOverview, String> {
     tauri::async_runtime::spawn_blocking(|| memory::get_memory_overview(25))
         .await
@@ -118,6 +125,7 @@ fn main() {
             trigger_driver_update,
             check_pending_updates,
             install_single_update,
+            install_all_driver_updates,
             get_memory_overview,
             optimize_memory,
             kill_process,

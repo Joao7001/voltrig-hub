@@ -293,8 +293,17 @@ export const api = {
     if (isTauriRuntime()) return invoke('install_single_update', { id, source });
     return {
       success: true,
-      method: `Atualizado: ${id}`,
-      output: `${id} atualizado com sucesso (Demo).`,
+      method: `Atualizado em segundo plano: ${id}`,
+      output: `${id} atualizado silenciosamente com sucesso (Demo).`,
+    };
+  },
+
+  async installAllDriverUpdates(): Promise<DriverUpdateResult> {
+    if (isTauriRuntime()) return invoke('install_all_driver_updates');
+    return {
+      success: true,
+      method: 'Atualização em Segundo Plano Concluída',
+      output: 'Todos os drivers pendentes foram baixados e instalados em segundo plano (Demo).',
     };
   },
 
