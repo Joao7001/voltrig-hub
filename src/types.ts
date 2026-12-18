@@ -59,6 +59,15 @@ export interface DriverUpdateResult {
   output: string;
 }
 
+export interface PendingUpdate {
+  id: string;
+  name: string;
+  current_version: string;
+  available_version: string;
+  source: string;
+  category: string;
+}
+
 export interface ProcessMemInfo {
   pid: number;
   name: string;

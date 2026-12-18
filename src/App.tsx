@@ -135,7 +135,7 @@ export function App() {
   const navItems: { id: HubTab; label: string; icon: typeof LayoutGrid }[] = [
     { id: 'dashboard', label: 'Visão Geral', icon: LayoutGrid },
     { id: 'cleaner', label: 'Limpeza', icon: Trash2 },
-    { id: 'apps', label: 'Jogos', icon: Gamepad2 },
+    { id: 'apps', label: 'Desinstalar Apps', icon: Gamepad2 },
     { id: 'drivers', label: 'Drivers', icon: HardDrive },
     { id: 'memory', label: 'RAM', icon: MemoryStick },
     { id: 'thermals', label: 'Sensores', icon: Flame },
@@ -217,7 +217,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.1.6</span>
+          <span className="font-mono-tech">v0.1.7</span>
         </button>
       </header>
 

@@ -55,6 +55,20 @@ async fn trigger_driver_update() -> Result<drivers::DriverUpdateResult, String> 
 }
 
 #[tauri::command]
+async fn check_pending_updates() -> Result<Vec<drivers::PendingUpdate>, String> {
+    tauri::async_runtime::spawn_blocking(drivers::check_pending_updates)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn install_single_update(id: String, source: String) -> Result<drivers::DriverUpdateResult, String> {
+    tauri::async_runtime::spawn_blocking(move || drivers::install_single_update(&id, &source))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn get_memory_overview() -> Result<memory::MemoryOverview, String> {
     tauri::async_runtime::spawn_blocking(|| memory::get_memory_overview(25))
         .await
@@ -95,6 +109,8 @@ fn main() {
             uninstall_app,
             list_drivers,
             trigger_driver_update,
+            check_pending_updates,
+            install_single_update,
             get_memory_overview,
             optimize_memory,
             kill_process,

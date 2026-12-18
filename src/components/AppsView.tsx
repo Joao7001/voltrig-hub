@@ -1,4 +1,4 @@
-import { ArrowUpDown, Cpu, Gamepad2, LayoutGrid, Search, Trash2 } from 'lucide-react';
+import { ArrowUpDown, Cpu, Gamepad2, LayoutGrid, Package, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api, formatMb } from '../api/bridge';
 import type { AppCategory, InstalledApp } from '../types';
@@ -7,6 +7,61 @@ import { getGameCoverUrl } from '../utils/gameCovers';
 interface Props {
   apps: InstalledApp[];
   onRefresh: () => Promise<void>;
+}
+
+function AppRowIcon({ app }: { app: InstalledApp }) {
+  const n = app.name.toLowerCase();
+  const p = app.publisher.toLowerCase();
+
+  if (app.category === 'Game') {
+    const cover = getGameCoverUrl(app);
+    if (cover) {
+      return (
+        <img
+          src={cover}
+          alt={app.name}
+          className="h-8 w-8 shrink-0 rounded-md border border-[#262E3C] object-cover"
+        />
+      );
+    }
+    return (
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#B6F500]/30 bg-[#B6F500]/15 text-[#B6F500]">
+        <Gamepad2 className="h-4 w-4" />
+      </div>
+    );
+  }
+
+  if (app.category === 'Runtime') {
+    return (
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/15 text-amber-300">
+        <Cpu className="h-4 w-4" />
+      </div>
+    );
+  }
+
+  // Brand-colored monogram badge for Apps
+  let bg = 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+  if (n.includes('adobe') || p.includes('adobe')) bg = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+  else if (n.includes('microsoft') || n.includes('edge') || n.includes('visual studio') || n.includes('copilot'))
+    bg = 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+  else if (n.includes('discord') || n.includes('steam')) bg = 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+  else if (n.includes('nvidia') || n.includes('obs')) bg = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  else if (n.includes('google') || n.includes('chrome') || n.includes('gemini'))
+    bg = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+
+  const initials = app.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+
+  return (
+    <div
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border font-display text-[11px] font-bold ${bg}`}
+    >
+      {initials || <Package className="h-4 w-4" />}
+    </div>
+  );
 }
 
 export function AppsView({ apps, onRefresh }: Props) {
@@ -54,7 +109,7 @@ export function AppsView({ apps, onRefresh }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-bold text-white">JOGOS & APLICATIVOS INSTALADOS</h2>
+          <h2 className="font-display text-xl font-bold text-white">DESINSTALAR APPS & JOGOS</h2>
           <p className="text-xs text-zinc-400">
             Ordenados por maior espaço ocupado para facilitar a desinstalação do que pesa mais.
           </p>
@@ -75,7 +130,7 @@ export function AppsView({ apps, onRefresh }: Props) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar jogo ou app..."
+              placeholder="Buscar app ou jogo..."
               className="w-full rounded-lg border border-[#222834] bg-[#11141A] py-2 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#B6F500] focus:outline-none"
             />
           </div>
@@ -122,7 +177,6 @@ export function AppsView({ apps, onRefresh }: Props) {
           Nenhum item encontrado para esse filtro.
         </div>
       ) : filter === 'Game' ? (
-        /* Grid of Games with Poster Cards */
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {filtered.map((game) => {
             const coverUrl = getGameCoverUrl(game);
@@ -154,7 +208,7 @@ export function AppsView({ apps, onRefresh }: Props) {
                   </div>
                 )}
 
-                <div className="relative z-10 p-2.5 space-y-2">
+                <div className="relative z-10 space-y-2 p-2.5">
                   <div>
                     <div className="truncate text-xs font-bold text-white">{game.name}</div>
                     <div className="font-mono-tech text-[10px] text-[#B6F500]">
@@ -174,7 +228,6 @@ export function AppsView({ apps, onRefresh }: Props) {
           })}
         </div>
       ) : (
-        /* Compact Data Table for Apps / Runtimes / All */
         <div className="overflow-hidden rounded-xl border border-[#202632] bg-[#11141A]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#202632] bg-[#0D1015] text-[10px] uppercase tracking-wider text-zinc-500">
@@ -191,8 +244,13 @@ export function AppsView({ apps, onRefresh }: Props) {
               {filtered.map((app) => (
                 <tr key={app.id} className="hover:bg-[#161A22]">
                   <td className="px-4 py-2.5">
-                    <div className="font-semibold text-white">{app.name}</div>
-                    <div className="text-[11px] text-zinc-500">{app.publisher}</div>
+                    <div className="flex items-center gap-3">
+                      <AppRowIcon app={app} />
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-white">{app.name}</div>
+                        <div className="truncate text-[11px] text-zinc-500">{app.publisher}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <span

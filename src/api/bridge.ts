@@ -9,6 +9,7 @@ import type {
   LargeFileEntry,
   MemoryOptimizeResult,
   MemoryOverview,
+  PendingUpdate,
   UninstallResult,
 } from '../types';
 
@@ -269,9 +270,39 @@ export const api = {
     if (isTauriRuntime()) return invoke('trigger_driver_update');
     return {
       success: true,
-      method: 'Windows Update + Winget (Demo)',
-      output:
-        'Windows Update (UsoClient StartScan) acionado.\nVerificação de pacotes Winget concluída: todos os runtimes oficiais verificados.',
+      method: 'Windows Update (Drivers)',
+      output: 'Verificação concluída.',
+    };
+  },
+
+  async checkPendingUpdates(): Promise<PendingUpdate[]> {
+    if (isTauriRuntime()) return invoke('check_pending_updates');
+    return [
+      {
+        id: 'NVIDIA.GeForceExperience',
+        name: 'NVIDIA App / Driver Game Ready',
+        current_version: '566.14',
+        available_version: '566.36',
+        source: 'Winget (winget)',
+        category: 'Aplicativo',
+      },
+      {
+        id: 'Discord.Discord',
+        name: 'Discord',
+        current_version: '1.0.9168',
+        available_version: '1.0.9175',
+        source: 'Winget (winget)',
+        category: 'Aplicativo',
+      },
+    ];
+  },
+
+  async installSingleUpdate(id: string, source: string): Promise<DriverUpdateResult> {
+    if (isTauriRuntime()) return invoke('install_single_update', { id, source });
+    return {
+      success: true,
+      method: `Atualizado: ${id}`,
+      output: `${id} atualizado com sucesso (Demo).`,
     };
   },
 

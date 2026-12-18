@@ -168,42 +168,171 @@ fn list_drivers_linux() -> Vec<DriverInfo> {
     list
 }
 
-pub fn trigger_system_driver_update() -> DriverUpdateResult {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingUpdate {
+    pub id: String,
+    pub name: String,
+    pub current_version: String,
+    pub available_version: String,
+    pub source: String,
+    pub category: String,
+}
+
+pub fn check_pending_updates() -> Vec<PendingUpdate> {
+    let mut updates = Vec::new();
+
     #[cfg(target_os = "windows")]
     {
-        // 1. Trigger Windows Update scan for official signed drivers (does NOT touch user apps)
-        let win_up = crate::hidden_command("UsoClient").arg("StartScan").output();
-        // 2. Read-only check via winget (never passes --all so it NEVER auto-updates user apps)
-        let winget_list = crate::hidden_command("winget")
-            .args(["upgrade", "--accept-source-agreements"])
-            .output();
+        let wua_script = r#"
+        try {
+            $session = New-Object -ComObject Microsoft.Update.Session
+            $searcher = $session.CreateUpdateSearcher()
+            $res = $searcher.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
+            $res.Updates | ForEach-Object {
+                [PSCustomObject]@{
+                    Id = $_.Identity.UpdateID
+                    Name = $_.Title
+                }
+            } | ConvertTo-Json -Compress
+        } catch { "[]" }
+        "#;
 
-        let mut msg = String::new();
-        if win_up.is_ok() {
-            msg.push_str("Windows Update (UsoClient StartScan) acionado para buscar drivers oficiais no sistema.\n\n");
-        }
-        match winget_list {
-            Ok(out) => {
-                let s = String::from_utf8_lossy(&out.stdout);
-                msg.push_str("Pacotes com atualização disponível (somente consulta, nada foi alterado automaticamente):\n");
-                msg.push_str(&s);
-                DriverUpdateResult {
-                    success: true,
-                    method: "Windows Update (Drivers) + Consulta Winget".to_string(),
-                    output: msg,
+        if let Ok(out) = crate::hidden_command("powershell")
+            .args(["-NoProfile", "-Command", wua_script])
+            .output()
+        {
+            let raw = String::from_utf8_lossy(&out.stdout);
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr = match val {
+                    serde_json::Value::Array(a) => a,
+                    obj @ serde_json::Value::Object(_) => vec![obj],
+                    _ => vec![],
+                };
+                for item in arr {
+                    let name = item["Name"].as_str().unwrap_or("").trim().to_string();
+                    let id = item["Id"].as_str().unwrap_or("").to_string();
+                    if !name.is_empty() {
+                        updates.push(PendingUpdate {
+                            id,
+                            name,
+                            current_version: "Instalado".to_string(),
+                            available_version: "Driver Oficial".to_string(),
+                            source: "Windows Driver".to_string(),
+                            category: "Driver".to_string(),
+                        });
+                    }
                 }
             }
-            Err(_) => DriverUpdateResult {
-                success: win_up.is_ok(),
+        }
+
+        if let Ok(out) = crate::hidden_command("winget")
+            .args(["upgrade", "--accept-source-agreements"])
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let mut past_sep = false;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("---") {
+                    past_sep = true;
+                    continue;
+                }
+                if !past_sep || trimmed.is_empty() || trimmed.contains("upgrades available") {
+                    continue;
+                }
+                let cols: Vec<&str> = trimmed.split_whitespace().collect();
+                if cols.len() >= 4 {
+                    let len = cols.len();
+                    let source = cols[len - 1].to_string();
+                    let available = cols[len - 2].to_string();
+                    let current = cols[len - 3].to_string();
+                    let id = cols[len - 4].to_string();
+                    let name = if len > 4 {
+                        cols[..len - 4].join(" ")
+                    } else {
+                        id.clone()
+                    };
+                    if !id.is_empty() && available != "Available" {
+                        updates.push(PendingUpdate {
+                            id,
+                            name,
+                            current_version: current,
+                            available_version: available,
+                            source: format!("Winget ({})", source),
+                            category: "Aplicativo".to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    updates
+}
+
+pub fn install_single_update(id: &str, source: &str) -> DriverUpdateResult {
+    #[cfg(target_os = "windows")]
+    {
+        if source == "Windows Driver" {
+            let _ = crate::hidden_command("cmd")
+                .args(["/C", "start", "ms-settings:windowsupdate"])
+                .spawn();
+            return DriverUpdateResult {
+                success: true,
                 method: "Windows Update (Drivers)".to_string(),
-                output: msg,
+                output: "Configurações do Windows Update abertas para instalar o driver oficial.".to_string(),
+            };
+        }
+
+        match crate::hidden_command("winget")
+            .args([
+                "upgrade",
+                "--id",
+                id,
+                "--exact",
+                "--accept-source-agreements",
+                "--accept-package-agreements",
+            ])
+            .output()
+        {
+            Ok(out) => DriverUpdateResult {
+                success: out.status.success(),
+                method: format!("Atualizado: {}", id),
+                output: String::from_utf8_lossy(&out.stdout).to_string(),
+            },
+            Err(e) => DriverUpdateResult {
+                success: false,
+                method: "Winget".to_string(),
+                output: format!("Erro ao atualizar {}: {}", id, e),
             },
         }
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let fwupd = Command::new("fwupdmgr").args(["get-updates"]).output();
+        let _ = (id, source);
+        DriverUpdateResult {
+            success: false,
+            method: "Linux".to_string(),
+            output: "Use o gerenciador de pacotes da sua distribuição.".to_string(),
+        }
+    }
+}
+
+pub fn trigger_system_driver_update() -> DriverUpdateResult {
+    #[cfg(target_os = "windows")]
+    {
+        let win_up = crate::hidden_command("UsoClient").arg("StartScan").output();
+        DriverUpdateResult {
+            success: win_up.is_ok(),
+            method: "Windows Update (Drivers)".to_string(),
+            output: "Verificação de drivers concluída.".to_string(),
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let fwupd = crate::hidden_command("fwupdmgr").args(["get-updates"]).output();
         match fwupd {
             Ok(out) => DriverUpdateResult {
                 success: out.status.success(),
@@ -217,7 +346,7 @@ pub fn trigger_system_driver_update() -> DriverUpdateResult {
             Err(_) => DriverUpdateResult {
                 success: false,
                 method: "Linux Kernel / APT".to_string(),
-                output: "fwupdmgr não instalado. Use o gerenciador de pacotes da distro (apt/pacman) ou os links oficiais NVIDIA/AMD/Intel.".to_string(),
+                output: "fwupdmgr não instalado.".to_string(),
             },
         }
     }

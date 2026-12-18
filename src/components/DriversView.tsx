@@ -1,7 +1,7 @@
-import { CheckCircle2, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, RefreshCw, SearchCheck } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api/bridge';
-import type { DriverInfo, DriverUpdateResult } from '../types';
+import type { DriverInfo, DriverUpdateResult, PendingUpdate } from '../types';
 
 interface Props {
   drivers: DriverInfo[];
@@ -9,16 +9,34 @@ interface Props {
 }
 
 export function DriversView({ drivers, onRefresh }: Props) {
-  const [updating, setUpdating] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkedOnce, setCheckedOnce] = useState(false);
+  const [pendingUpdates, setPendingUpdates] = useState<PendingUpdate[]>([]);
+  const [installingId, setInstallingId] = useState<string | null>(null);
   const [updateResult, setUpdateResult] = useState<DriverUpdateResult | null>(null);
 
-  const handleSystemUpdate = async () => {
-    setUpdating(true);
+  const handleCheckUpdates = async () => {
+    setChecking(true);
+    setUpdateResult(null);
     try {
-      const res = await api.triggerDriverUpdate();
-      setUpdateResult(res);
+      const list = await api.checkPendingUpdates();
+      setPendingUpdates(list);
+      setCheckedOnce(true);
     } finally {
-      setUpdating(false);
+      setChecking(false);
+    }
+  };
+
+  const handleInstallOne = async (item: PendingUpdate) => {
+    setInstallingId(item.id);
+    try {
+      const res = await api.installSingleUpdate(item.id, item.source);
+      setUpdateResult(res);
+      if (res.success && item.source !== 'Windows Driver') {
+        setPendingUpdates((prev) => prev.filter((u) => u.id !== item.id));
+      }
+    } finally {
+      setInstallingId(null);
     }
   };
 
@@ -26,9 +44,9 @@ export function DriversView({ drivers, onRefresh }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-bold text-white">DRIVERS & ATUALIZAÇÕES OFICIAIS</h2>
+          <h2 className="font-display text-xl font-bold text-white">DRIVERS & ATUALIZAÇÕES</h2>
           <p className="text-xs text-zinc-400">
-            Exibe apenas drivers reais de hardware (GPU, Áudio, Rede, Chipset, Disco) com links oficiais gratuitos.
+            Verifica silenciosamente (sem popups) o que está desatualizado e permite atualizar só o que você escolher.
           </p>
         </div>
 
@@ -38,15 +56,15 @@ export function DriversView({ drivers, onRefresh }: Props) {
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#262E3C] bg-[#161A22] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-zinc-500 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar Lista
+            Recarregar
           </button>
           <button
-            onClick={handleSystemUpdate}
-            disabled={updating}
+            onClick={handleCheckUpdates}
+            disabled={checking}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#B6F500] px-4 py-1.5 text-xs font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
           >
-            <ShieldCheck className="h-4 w-4" />
-            {updating ? 'Verificando...' : 'Buscar Updates (Windows / Winget)'}
+            <SearchCheck className="h-4 w-4" />
+            {checking ? 'Verificando...' : 'Verificar o que está desatualizado'}
           </button>
         </div>
       </div>
@@ -57,9 +75,71 @@ export function DriversView({ drivers, onRefresh }: Props) {
             <CheckCircle2 className="h-4 w-4" />
             {updateResult.method}
           </div>
-          <pre className="font-mono-tech mt-2 whitespace-pre-wrap text-[11px] text-zinc-300">
-            {updateResult.output}
-          </pre>
+          {updateResult.output && (
+            <pre className="font-mono-tech mt-1.5 whitespace-pre-wrap text-[11px] text-zinc-300">
+              {updateResult.output}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {/* Pending Updates Table (shown cleanly in-app!) */}
+      {checkedOnce && (
+        <div className="overflow-hidden rounded-xl border border-[#B6F500]/35 bg-[#11141A]">
+          <div className="flex items-center justify-between border-b border-[#202632] bg-[#141913] px-4 py-2.5">
+            <span className="font-display text-xs font-bold uppercase tracking-wider text-[#B6F500]">
+              Atualizações Disponíveis ({pendingUpdates.length})
+            </span>
+            <span className="text-[11px] text-zinc-400">
+              Clique em Atualizar apenas no item que desejar
+            </span>
+          </div>
+
+          {pendingUpdates.length === 0 ? (
+            <div className="p-5 text-center text-xs text-zinc-400">
+              Tudo atualizado! Nenhuma atualização pendente encontrada no Windows Update ou Winget.
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#202632] bg-[#0D1015] text-[10px] uppercase tracking-wider text-zinc-500">
+                <tr>
+                  <th className="px-4 py-2">Nome</th>
+                  <th className="px-3 py-2">Tipo</th>
+                  <th className="px-3 py-2">Versão Atual</th>
+                  <th className="px-3 py-2">Disponível</th>
+                  <th className="px-4 py-2 text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1A1F29]">
+                {pendingUpdates.map((u) => (
+                  <tr key={u.id} className="hover:bg-[#161A22]">
+                    <td className="px-4 py-2.5 font-semibold text-white">{u.name}</td>
+                    <td className="px-3 py-2.5">
+                      <span className="rounded border border-[#222834] bg-[#0B0D10] px-2 py-0.5 text-[10px] font-bold uppercase text-[#B6F500]">
+                        {u.category}
+                      </span>
+                    </td>
+                    <td className="font-mono-tech px-3 py-2.5 text-[11px] text-zinc-400">
+                      {u.current_version}
+                    </td>
+                    <td className="font-mono-tech px-3 py-2.5 text-[11px] font-bold text-[#B6F500]">
+                      {u.available_version}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => handleInstallOne(u)}
+                        disabled={installingId === u.id}
+                        className="inline-flex items-center gap-1.5 rounded bg-[#B6F500] px-3 py-1 text-[11px] font-extrabold uppercase text-[#090B0E] hover:bg-[#c8ff26] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                        {installingId === u.id ? 'Atualizando...' : 'Atualizar'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 
@@ -87,7 +167,7 @@ export function DriversView({ drivers, onRefresh }: Props) {
         ))}
       </div>
 
-      {/* Clean Compact Drivers Table */}
+      {/* Installed Hardware Drivers Table */}
       <div className="overflow-hidden rounded-xl border border-[#202632] bg-[#11141A]">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[#202632] bg-[#0D1015] text-[10px] uppercase tracking-wider text-zinc-500">
