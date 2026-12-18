@@ -1,9 +1,13 @@
+import { relaunch } from '@tauri-apps/plugin-process';
+import { check } from '@tauri-apps/plugin-updater';
 import {
+  Download,
   Flame,
   Gamepad2,
   HardDrive,
   LayoutDashboard,
   MemoryStick,
+  RefreshCw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -34,6 +38,43 @@ export function App() {
   const [memory, setMemory] = useState<MemoryOverview | null>(null);
   const [optimizingRam, setOptimizingRam] = useState(false);
 
+  // Auto-updater state
+  const [availableUpdate, setAvailableUpdate] = useState<Awaited<ReturnType<typeof check>> | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const checkForUpdates = useCallback(async (manual = false) => {
+    if (!isTauriRuntime()) {
+      if (manual) setUpdateStatus('Auto-update ativo apenas no app desktop instalado.');
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const update = await check();
+      if (update) {
+        setAvailableUpdate(update);
+        setUpdateStatus(null);
+      } else if (manual) {
+        setUpdateStatus('VoltRig já está na versão mais recente.');
+      }
+    } catch {
+      if (manual) setUpdateStatus('Não foi possível verificar atualizações agora.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const installUpdate = async () => {
+    if (!availableUpdate) return;
+    setUpdateStatus('Baixando e instalando atualização...');
+    try {
+      await availableUpdate.downloadAndInstall();
+      await relaunch();
+    } catch (err) {
+      setUpdateStatus(`Falha ao atualizar: ${String(err)}`);
+    }
+  };
+
   const refreshJunk = useCallback(async () => {
     setJunk(await api.scanJunk());
   }, []);
@@ -60,6 +101,7 @@ export function App() {
     refreshDrivers();
     refreshMemory();
     refreshTelemetry();
+    checkForUpdates(false);
 
     const timer = setInterval(() => {
       refreshTelemetry();
@@ -67,7 +109,7 @@ export function App() {
     }, 2500);
 
     return () => clearInterval(timer);
-  }, [refreshJunk, refreshApps, refreshDrivers, refreshMemory, refreshTelemetry]);
+  }, [refreshJunk, refreshApps, refreshDrivers, refreshMemory, refreshTelemetry, checkForUpdates]);
 
   const handleQuickOptimizeRam = async () => {
     setOptimizingRam(true);
@@ -97,7 +139,7 @@ export function App() {
     <div className="flex h-screen w-screen overflow-hidden bg-[#0B0D10] text-zinc-200">
       {/* Sidebar */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-[#222834] bg-[#0F1217]">
-        {/* Brand Header with Approved VoltRig Logo */}
+        {/* Brand Header */}
         <div className="border-b border-[#222834] px-4 py-4">
           <div className="overflow-hidden rounded-lg border border-[#222834] bg-[#0B0D10]">
             <img
@@ -140,7 +182,7 @@ export function App() {
         </nav>
 
         {/* Hardware Live Strip */}
-        <div className="m-3 rounded-lg border border-[#222834] bg-[#0B0D10] p-3.5">
+        <div className="mx-3 mb-2 rounded-lg border border-[#222834] bg-[#0B0D10] p-3.5">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-zinc-400">
               Telemetria ao Vivo
@@ -178,11 +220,47 @@ export function App() {
             </div>
           </div>
         </div>
+
+        {/* Version & Manual Update Check */}
+        <div className="border-t border-[#222834] px-4 py-2.5">
+          <button
+            onClick={() => checkForUpdates(true)}
+            disabled={checkingUpdate}
+            className="flex w-full items-center justify-between text-[11px] text-zinc-500 transition hover:text-[#B6F500] cursor-pointer"
+          >
+            <span className="font-mono-tech">v0.1.0</span>
+            <span className="inline-flex items-center gap-1">
+              <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              {checkingUpdate ? 'Verificando...' : 'Buscar Updates'}
+            </span>
+          </button>
+        </div>
       </aside>
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto p-6 lg:p-8">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl space-y-5">
+          {availableUpdate && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B6F500]/50 bg-[#B6F500]/10 px-4 py-3">
+              <div className="text-sm text-white">
+                Nova versão disponível: <strong className="font-mono-tech text-[#B6F500]">v{availableUpdate.version}</strong>
+              </div>
+              <button
+                onClick={installUpdate}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#B6F500] px-3.5 py-1.5 text-xs font-bold uppercase text-[#0B0D10] hover:bg-[#c8ff26] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Atualizar e Reiniciar
+              </button>
+            </div>
+          )}
+
+          {updateStatus && (
+            <div className="rounded-lg border border-[#222834] bg-[#11141A] px-4 py-2.5 text-xs text-zinc-300">
+              {updateStatus}
+            </div>
+          )}
+
           {activeTab === 'dashboard' && (
             <DashboardView
               telemetry={telemetry}

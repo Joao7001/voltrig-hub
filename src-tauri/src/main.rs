@@ -60,6 +60,8 @@ fn get_hardware_telemetry() -> sensors::HardwareTelemetry {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             scan_junk,
             clean_junk_paths,
