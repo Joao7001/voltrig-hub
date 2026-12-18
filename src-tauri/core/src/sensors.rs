@@ -240,6 +240,25 @@ pub fn get_hardware_telemetry() -> HardwareTelemetry {
     }
 }
 
+pub fn get_network_ping() -> Option<u64> {
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::{Duration, Instant};
+
+    let targets: [SocketAddr; 2] = [
+        "1.1.1.1:443".parse().ok()?,
+        "8.8.8.8:443".parse().ok()?,
+    ];
+    let timeout = Duration::from_millis(1500);
+
+    for addr in targets {
+        let start = Instant::now();
+        if TcpStream::connect_timeout(&addr, timeout).is_ok() {
+            return Some(start.elapsed().as_millis() as u64);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

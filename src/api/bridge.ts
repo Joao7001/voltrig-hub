@@ -377,4 +377,9 @@ export const api = {
       os_name: 'Windows 11 Pro (Preview Demo)',
     };
   },
+
+  async getNetworkPing(): Promise<number | null> {
+    if (isTauriRuntime()) return invoke('get_network_ping');
+    return Math.round(12 + Math.random() * 6);
+  },
 };

@@ -19,6 +19,7 @@ interface Props {
   telemetry: HardwareTelemetry | null;
   ramHistory: number[];
   cpuHistory: number[];
+  pingMs: number | null;
   junk: JunkCategory[];
   games: InstalledApp[];
   appsCount: number;
@@ -31,6 +32,7 @@ interface Props {
 export function DashboardView({
   telemetry,
   cpuHistory,
+  pingMs,
   junk,
   games,
   appsCount,
@@ -116,6 +118,9 @@ export function DashboardView({
                       {formatMb(featuredGame.size_mb)}
                     </span>
                   )}
+                  <span className="font-mono-tech rounded bg-[#151A22]/90 px-2.5 py-1 text-[#B6F500] border border-[#272E3C]">
+                    PING: {pingMs != null ? `${pingMs} ms` : '—'}
+                  </span>
                 </div>
 
                 <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-white drop-shadow">
@@ -344,6 +349,16 @@ export function DashboardView({
             <Zap className="h-3.5 w-3.5" />
             Abrir Limpeza
           </button>
+        </div>
+
+        {/* Internet Ping */}
+        <div className="flex items-center justify-between rounded-lg border border-[#1E2430] bg-[#0B0D10] px-3.5 py-2.5 text-xs">
+          <span className="text-zinc-300 font-semibold">Ping Internet</span>
+          <span className="font-mono-tech font-bold text-[#B6F500]">
+            {pingMs != null
+              ? `${pingMs} ms (${pingMs <= 40 ? 'Excelente' : pingMs <= 90 ? 'Bom' : 'Alto'})`
+              : 'Sem conexão'}
+          </span>
         </div>
 
         {/* Drivers Footer Pill */}

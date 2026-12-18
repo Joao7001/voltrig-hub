@@ -40,6 +40,7 @@ export function App() {
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [drivers, setDrivers] = useState<DriverInfo[]>([]);
   const [memory, setMemory] = useState<MemoryOverview | null>(null);
+  const [pingMs, setPingMs] = useState<number | null>(null);
   const [optimizingRam, setOptimizingRam] = useState(false);
 
   const [availableUpdate, setAvailableUpdate] = useState<Awaited<ReturnType<typeof check>> | null>(null);
@@ -94,6 +95,10 @@ export function App() {
     setMemory(await api.getMemoryOverview());
   }, []);
 
+  const refreshPing = useCallback(async () => {
+    setPingMs(await api.getNetworkPing());
+  }, []);
+
   const refreshTelemetry = useCallback(async () => {
     const t = await api.getHardwareTelemetry();
     setTelemetry(t);
@@ -107,11 +112,12 @@ export function App() {
 
   useEffect(() => {
     refreshTelemetry();
+    refreshPing();
     refreshJunk();
     refreshApps();
     refreshDrivers();
     checkForUpdates(false);
-  }, [refreshTelemetry, refreshJunk, refreshApps, refreshDrivers, checkForUpdates]);
+  }, [refreshTelemetry, refreshPing, refreshJunk, refreshApps, refreshDrivers, checkForUpdates]);
 
   useEffect(() => {
     if (activeTab === 'memory') {
@@ -119,13 +125,14 @@ export function App() {
     }
     const timer = setInterval(() => {
       refreshTelemetry();
+      refreshPing();
       if (activeTab === 'memory') {
         refreshMemory();
       }
-    }, 2000);
+    }, 2500);
 
     return () => clearInterval(timer);
-  }, [activeTab, refreshTelemetry, refreshMemory]);
+  }, [activeTab, refreshTelemetry, refreshPing, refreshMemory]);
 
   const handleQuickOptimizeRam = async () => {
     setOptimizingRam(true);
@@ -180,6 +187,13 @@ export function App() {
             </strong>
           </span>
           <span className="text-zinc-700">|</span>
+          <span>
+            PING:{' '}
+            <strong className={pingMs != null && pingMs > 100 ? 'text-amber-400' : 'text-[#B6F500]'}>
+              {pingMs != null ? `${pingMs} ms` : '—'}
+            </strong>
+          </span>
+          <span className="text-zinc-700">|</span>
           <strong className={maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'}>
             {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
           </strong>
@@ -225,7 +239,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.2.2</span>
+          <span className="font-mono-tech">v0.2.3</span>
         </button>
       </header>
 
@@ -258,6 +272,7 @@ export function App() {
               telemetry={telemetry}
               ramHistory={ramHistory}
               cpuHistory={cpuHistory}
+              pingMs={pingMs}
               junk={junk}
               games={games}
               appsCount={appsCount}

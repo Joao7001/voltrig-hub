@@ -96,6 +96,13 @@ async fn get_hardware_telemetry() -> Result<sensors::HardwareTelemetry, String> 
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn get_network_ping() -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(sensors::get_network_ping)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -115,6 +122,7 @@ fn main() {
             optimize_memory,
             kill_process,
             get_hardware_telemetry,
+            get_network_ping,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
