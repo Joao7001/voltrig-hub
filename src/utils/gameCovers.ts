@@ -33,3 +33,13 @@ export function getGameCoverUrl(game: InstalledApp): string | null {
   }
   return null;
 }
+
+export function getGameBannerUrl(game: InstalledApp): string | null {
+  if (game.id.startsWith('steam-')) {
+    const appid = game.id.replace('steam-', '');
+    if (/^\d+$/.test(appid)) {
+      return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_hero.jpg`;
+    }
+  }
+  return getGameCoverUrl(game);
+}

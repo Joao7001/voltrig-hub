@@ -47,7 +47,9 @@ export function CircularGauge({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-mono-tech text-2xl font-extrabold text-white">{label}</span>
+        <span className={`font-mono-tech font-extrabold text-white ${size < 90 ? 'text-sm' : 'text-2xl'}`}>
+          {label}
+        </span>
         {sublabel && (
           <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
             {sublabel}
