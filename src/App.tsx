@@ -15,7 +15,6 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import voltRigLogo from './assets/voltrig-logo.jpg';
 import { api, isTauriRuntime } from './api/bridge';
 import { AppsView } from './components/AppsView';
 import { CleanerView } from './components/CleanerView';
@@ -249,14 +248,40 @@ export function App() {
 
       {/* Main Top Navigation Bar (Single Line, Centered Tabs) */}
       <header className="flex h-13 shrink-0 items-center justify-between border-b border-[#1E242E] bg-[#0F1218] px-5">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <img
-            src={voltRigLogo}
-            alt="VoltRig"
-            draggable={false}
-            className="h-8 w-28 rounded object-cover object-center"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('dashboard')}
+          className="group flex items-center gap-2.5 shrink-0 cursor-pointer focus:outline-none"
+          title="VoltRig — Início"
+        >
+          <svg
+            viewBox="0 0 64 40"
+            className="h-7 w-auto drop-shadow-[0_0_8px_rgba(182,245,0,0.22)] transition-transform group-hover:scale-105"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            {/* V */}
+            <path
+              d="M4 6H11.5L19.5 27.5L23.5 17H30L22.5 35H15.5L4 6Z"
+              fill="#F4F4F5"
+            />
+            {/* R */}
+            <path
+              d="M36 6H50.5C56.2 6 60 9.4 60 14.5C60 18.4 57.7 21.4 54 22.6L60.5 35H52.5L46.8 23.5H42.5V35H36V6ZM42.5 11.5V18.2H49.5C52.1 18.2 53.6 16.9 53.6 14.8C53.6 12.7 52.1 11.5 49.5 11.5H42.5Z"
+              fill="#F4F4F5"
+            />
+            {/* Volt Bolt */}
+            <path
+              d="M33.5 2L22.5 20.5H30L25.5 38L39.5 17H31.5L33.5 2Z"
+              fill="#B6F500"
+            />
+          </svg>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-display text-lg font-extrabold tracking-[0.14em] text-white transition-colors group-hover:text-[#B6F500]">
+              VOLTRIG
+            </span>
+          </div>
+        </button>
 
         <nav className="flex h-full items-center gap-1 overflow-x-auto">
           {navItems.map((item) => {
@@ -286,7 +311,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.2.5</span>
+          <span className="font-mono-tech">v0.2.6</span>
         </button>
       </header>
 
