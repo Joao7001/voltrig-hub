@@ -34,6 +34,7 @@ export interface InstalledApp {
   source: string;
   uninstall_cmd: string;
   install_location?: string | null;
+  icon_base64?: string | null;
 }
 
 export interface UninstallResult {

@@ -10,6 +10,16 @@ interface Props {
 }
 
 function AppRowIcon({ app }: { app: InstalledApp }) {
+  if (app.icon_base64) {
+    return (
+      <img
+        src={app.icon_base64}
+        alt={app.name}
+        className="h-8 w-8 shrink-0 rounded-md border border-[#262E3C] bg-[#0B0D10] object-contain p-0.5"
+      />
+    );
+  }
+
   const n = app.name.toLowerCase();
   const p = app.publisher.toLowerCase();
 
@@ -68,7 +78,7 @@ export function AppsView({ apps, onRefresh }: Props) {
   const [filter, setFilter] = useState<'ALL' | AppCategory>('Game');
   const [sortBy, setSortBy] = useState<'size' | 'name'>('size');
   const [query, setQuery] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ success: boolean; text: string } | null>(null);
 
   const counts = useMemo(() => {
     return {
@@ -101,7 +111,7 @@ export function AppsView({ apps, onRefresh }: Props) {
 
   const handleUninstall = async (app: InstalledApp) => {
     const res = await api.uninstallApp(app.uninstall_cmd);
-    setStatusMsg(`${app.name}: ${res.message}`);
+    setStatusMsg({ success: res.success, text: `${app.name}: ${res.message}` });
     await onRefresh();
   };
 
@@ -167,8 +177,14 @@ export function AppsView({ apps, onRefresh }: Props) {
       </div>
 
       {statusMsg && (
-        <div className="rounded-lg border border-[#B6F500]/40 bg-[#B6F500]/10 px-4 py-2.5 text-xs text-zinc-100">
-          {statusMsg}
+        <div
+          className={`rounded-lg border px-4 py-2.5 text-xs ${
+            statusMsg.success
+              ? 'border-[#B6F500]/40 bg-[#B6F500]/10 text-zinc-100'
+              : 'border-red-500/40 bg-red-500/10 text-red-200'
+          }`}
+        >
+          {statusMsg.text}
         </div>
       )}
 

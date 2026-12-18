@@ -21,6 +21,8 @@ pub struct InstalledApp {
     pub source: String,
     pub uninstall_cmd: String,
     pub install_location: Option<String>,
+    #[serde(default)]
+    pub icon_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,15 +150,42 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
 #[cfg(target_os = "windows")]
 fn scan_windows_registry_apps() -> Vec<InstalledApp> {
     let script = r#"
+    Add-Type -AssemblyName System.Drawing
     $paths = @(
       'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
       'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
       'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )
     Get-ItemProperty $paths -ErrorAction SilentlyContinue |
-      Where-Object { $_.DisplayName -and $_.UninstallString } |
-      Select-Object DisplayName, Publisher, DisplayVersion, EstimatedSize, UninstallString, InstallLocation |
-      ConvertTo-Json -Compress
+      Where-Object { $_.DisplayName -and ($_.UninstallString -or $_.QuietUninstallString) } |
+      ForEach-Object {
+        $iconB64 = $null
+        try {
+          $rawIcon = $_.DisplayIcon
+          if ($rawIcon) {
+            $cleanPath = ($rawIcon -replace ',\s*-?\d+$', '').Trim().Trim('"')
+            if ($cleanPath -and (Test-Path -LiteralPath $cleanPath -PathType Leaf)) {
+              $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($cleanPath)
+              if ($ico) {
+                $bmp = $ico.ToBitmap()
+                $ms = New-Object System.IO.MemoryStream
+                $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+                $iconB64 = 'data:image/png;base64,' + [Convert]::ToBase64String($ms.ToArray())
+                $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()
+              }
+            }
+          }
+        } catch {}
+        [PSCustomObject]@{
+          DisplayName = $_.DisplayName
+          Publisher = $_.Publisher
+          DisplayVersion = $_.DisplayVersion
+          EstimatedSize = $_.EstimatedSize
+          UninstallString = if ($_.UninstallString) { $_.UninstallString } else { $_.QuietUninstallString }
+          InstallLocation = $_.InstallLocation
+          IconBase64 = $iconB64
+        }
+      } | ConvertTo-Json -Compress
     "#;
 
     let output = crate::hidden_command("powershell")
@@ -182,6 +211,7 @@ fn scan_windows_registry_apps() -> Vec<InstalledApp> {
                 let size_kb = item["EstimatedSize"].as_u64().unwrap_or(0);
                 let uninstall_cmd = item["UninstallString"].as_str().unwrap_or("").to_string();
                 let install_location = item["InstallLocation"].as_str().map(|s| s.to_string());
+                let icon_base64 = item["IconBase64"].as_str().map(|s| s.to_string());
                 let category = classify_app(&name, &publisher, "Windows");
                 result.push(InstalledApp {
                     id: format!("win-{}", idx),
@@ -193,6 +223,7 @@ fn scan_windows_registry_apps() -> Vec<InstalledApp> {
                     source: "Windows".to_string(),
                     uninstall_cmd,
                     install_location,
+                    icon_base64,
                 });
             }
         }
@@ -234,6 +265,7 @@ fn scan_epic_games_windows() -> Vec<InstalledApp> {
                                 source: "Epic Games".to_string(),
                                 uninstall_cmd: format!("com.epicgames.launcher://apps/{}?action=uninstall", app_name),
                                 install_location: loc,
+                                icon_base64: None,
                             });
                         }
                     }
@@ -287,6 +319,7 @@ fn parse_steam_manifests(steamapps_dirs: &[PathBuf], is_windows: bool) -> Vec<In
                                 source: "Steam".to_string(),
                                 uninstall_cmd,
                                 install_location: Some(dir.join("common").to_string_lossy().to_string()),
+                                icon_base64: None,
                             });
                         }
                     }
@@ -369,6 +402,7 @@ fn scan_linux_desktop_apps() -> Vec<InstalledApp> {
                         source: "Linux (.desktop)".to_string(),
                         uninstall_cmd: format!("dpkg -S {} || echo 'Gerenciado pelo pacote do sistema'", path.display()),
                         install_location: Some(path.to_string_lossy().to_string()),
+                        icon_base64: None,
                     });
                 }
             }
@@ -387,12 +421,76 @@ pub fn run_uninstall(uninstall_cmd: &str) -> UninstallResult {
 
     #[cfg(target_os = "windows")]
     {
-        let res = Command::new("cmd").args(["/C", uninstall_cmd]).spawn();
-        match res {
-            Ok(_) => UninstallResult {
+        let trimmed = uninstall_cmd.trim();
+        let lower = trimmed.to_lowercase();
+
+        // Build PowerShell script safely using environment variable to avoid quoting bugs
+        let ps_script = if lower.starts_with("steam://") || lower.starts_with("com.epicgames.launcher://") {
+            "Start-Process -FilePath $env:VR_UNINSTALL_CMD"
+        } else if lower.contains("msiexec") {
+            r#"
+            if ($env:VR_UNINSTALL_CMD -match '\{[0-9A-Fa-f\-]+\}') {
+                $guid = $Matches[0]
+                Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x $guid" -Verb RunAs
+            } else {
+                Start-Process -FilePath 'cmd.exe' -ArgumentList "/c $($env:VR_UNINSTALL_CMD)" -Verb RunAs
+            }
+            "#
+        } else {
+            r#"
+            $raw = $env:VR_UNINSTALL_CMD.Trim()
+            $exe = $raw
+            $args = ''
+            if ($raw.StartsWith('"')) {
+                $end = $raw.IndexOf('"', 1)
+                if ($end -gt 1) {
+                    $exe = $raw.Substring(1, $end - 1)
+                    $args = $raw.Substring($end + 1).Trim()
+                }
+            } elseif ($raw -match '^(.+?\.exe)\s*(.*)$') {
+                $exe = $Matches[1]
+                $args = $Matches[2].Trim()
+            } elseif ($raw -match '^(\S+)\s+(.*)$') {
+                $exe = $Matches[1]
+                $args = $Matches[2].Trim()
+            }
+            try {
+                if ($args) {
+                    Start-Process -FilePath $exe -ArgumentList $args -Verb RunAs -ErrorAction Stop
+                } else {
+                    Start-Process -FilePath $exe -Verb RunAs -ErrorAction Stop
+                }
+            } catch {
+                if ($args) {
+                    Start-Process -FilePath $exe -ArgumentList $args -ErrorAction Stop
+                } else {
+                    Start-Process -FilePath $exe -ErrorAction Stop
+                }
+            }
+            "#
+        };
+
+        let out = crate::hidden_command("powershell")
+            .env("VR_UNINSTALL_CMD", trimmed)
+            .args(["-NoProfile", "-Command", ps_script])
+            .output();
+
+        match out {
+            Ok(res) if res.status.success() => UninstallResult {
                 success: true,
                 message: "Desinstalador iniciado! Siga as instruções na tela do programa.".to_string(),
             },
+            Ok(res) => {
+                let err = String::from_utf8_lossy(&res.stderr).trim().to_string();
+                UninstallResult {
+                    success: false,
+                    message: if err.is_empty() {
+                        "Não foi possível iniciar o desinstalador (permissão negada ou cancelado).".to_string()
+                    } else {
+                        format!("Erro ao iniciar desinstalador: {}", err)
+                    },
+                }
+            }
             Err(e) => UninstallResult {
                 success: false,
                 message: format!("Erro ao iniciar desinstalador: {}", e),
