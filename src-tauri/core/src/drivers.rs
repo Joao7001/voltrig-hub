@@ -171,30 +171,32 @@ fn list_drivers_linux() -> Vec<DriverInfo> {
 pub fn trigger_system_driver_update() -> DriverUpdateResult {
     #[cfg(target_os = "windows")]
     {
-        // 1. Trigger Windows Update scan + Winget upgrades
+        // 1. Trigger Windows Update scan for official signed drivers (does NOT touch user apps)
         let win_up = crate::hidden_command("UsoClient").arg("StartScan").output();
-        let winget = crate::hidden_command("winget")
-            .args(["upgrade", "--all", "--accept-source-agreements", "--accept-package-agreements"])
+        // 2. Read-only check via winget (never passes --all so it NEVER auto-updates user apps)
+        let winget_list = crate::hidden_command("winget")
+            .args(["upgrade", "--accept-source-agreements"])
             .output();
 
         let mut msg = String::new();
         if win_up.is_ok() {
-            msg.push_str("Windows Update (UsoClient StartScan) acionado para buscar drivers oficiais.\n");
+            msg.push_str("Windows Update (UsoClient StartScan) acionado para buscar drivers oficiais no sistema.\n\n");
         }
-        match winget {
+        match winget_list {
             Ok(out) => {
                 let s = String::from_utf8_lossy(&out.stdout);
+                msg.push_str("Pacotes com atualização disponível (somente consulta, nada foi alterado automaticamente):\n");
                 msg.push_str(&s);
                 DriverUpdateResult {
                     success: true,
-                    method: "Windows Update + Winget".to_string(),
+                    method: "Windows Update (Drivers) + Consulta Winget".to_string(),
                     output: msg,
                 }
             }
-            Err(e) => DriverUpdateResult {
+            Err(_) => DriverUpdateResult {
                 success: win_up.is_ok(),
-                method: "Windows Update".to_string(),
-                output: format!("{}\nWinget indisponível: {}", msg, e),
+                method: "Windows Update (Drivers)".to_string(),
+                output: msg,
             },
         }
     }

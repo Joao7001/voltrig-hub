@@ -1,6 +1,6 @@
 [package]
 name = "voltrig-hub"
-version = "0.1.4"
+version = "0.1.5"
 description = "VoltRig — Gaming Optimizer Hub (100% Local & Safe)"
 authors = ["VoltRig"]
 edition = "2021"
