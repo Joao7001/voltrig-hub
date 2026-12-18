@@ -36,14 +36,14 @@ jobs:
           releaseName: VoltRig v__VERSION__
           releaseBody: |
             ## VoltRig — Gaming Optimizer Hub
-            Instalador oficial para Windows (com atualização automática integrada e zero CMD piscando).
+            Instalador oficial para Windows (V2 Topbar Gamer, zero CMD piscando, atualização automática integrada).
             - **Download Direto (.exe):** `VoltRig_0.1.2_x64-setup.exe`
           releaseDraft: false
           prerelease: false
           overwriteRelease: true
 
-      - name: Sign Windows Installers via SignPath.io (if configured)
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+      - name: Sign Windows Installers via SignPath.io (if enabled)
+        if: ${{ vars.ENABLE_SIGNPATH == 'true' }}
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
