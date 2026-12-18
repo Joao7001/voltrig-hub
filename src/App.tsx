@@ -286,7 +286,7 @@ export function App() {
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#232A36] bg-[#141820] px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-[#B6F500]/50 hover:text-[#B6F500] cursor-pointer"
         >
           <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          <span className="font-mono-tech">v0.2.4</span>
+          <span className="font-mono-tech">v0.2.5</span>
         </button>
       </header>
 

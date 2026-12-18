@@ -10,7 +10,7 @@
 
 ## Download Direto (Windows 10 / 11)
 
-- **[Baixar Instalador Direto — VoltRig Setup (.exe)](https://github.com/Joao7001/voltrig-hub/releases/latest/download/VoltRig_0.2.4_x64-setup.exe)**
+- **[Baixar Instalador Direto — VoltRig Setup (.exe)](https://github.com/Joao7001/voltrig-hub/releases/latest/download/VoltRig_0.2.5_x64-setup.exe)**
 - **[Ver Todas as Versões / Releases (.exe e .msi)](https://github.com/Joao7001/voltrig-hub/releases/latest)**
 
 > **Atualização Automática Integrada:** O VoltRig verifica novas versões automaticamente ao abrir (via GitHub Releases assinado digitalmente) e permite atualizar com 1 clique sem precisar baixar manualmente de novo.

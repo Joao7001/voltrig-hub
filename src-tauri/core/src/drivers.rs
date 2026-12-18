@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::process::Command;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DriverInfo {
@@ -54,13 +54,14 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
       Where-Object {
         $_.DeviceName -and
         ($_.DeviceClass -in @('DISPLAY','MEDIA','NET','SCSIADAPTER','SYSTEM')) -and
-        $_.DeviceName -notmatch 'WAN Miniport|Xvdd|Kernel Debug|Virtual|Hyper-V|RAS Async|Motherboard resources|ACPI|Plug and Play|Redirector|System Management BIOS|Basic Render|UEFI-Compliant|High precision event timer|Streaming Service Proxy|Processor Container|Windows Management Interface'
+        $_.DeviceName -notmatch 'WAN Miniport|Xvdd|Kernel Debug|Virtual|Hyper-V|RAS Async|Motherboard resources|ACPI|Plug and Play|Redirector|System Management BIOS|Basic Render|UEFI-Compliant|High precision event timer|Streaming Service Proxy|Processor Container|Windows Management Interface|PCI standard|PCI-to-PCI|PCI Express|Root Port|System board|System timer|Direct memory access|Numeric data processor|Programmable interrupt|Composite Bus|UMBus|Storage Spaces|GPIO Controller|SMBus|Volume Manager|NDIS'
       } |
       Select-Object DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, HardWareID |
       ConvertTo-Json -Compress
     "#;
 
     let mut list = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
     if let Ok(out) = crate::hidden_command("powershell")
         .args(["-NoProfile", "-Command", script])
         .output()
@@ -97,6 +98,10 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
                 };
                 let hw_id = item["HardWareID"].as_str().unwrap_or("").to_string();
                 if name.is_empty() {
+                    continue;
+                }
+                let dedup_key = (name.to_lowercase(), version.clone());
+                if !seen.insert(dedup_key) {
                     continue;
                 }
                 let url = vendor_url(&name, &provider, &hw_id);
