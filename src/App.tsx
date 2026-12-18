@@ -32,13 +32,19 @@ import type {
 export function App() {
   const [activeTab, setActiveTab] = useState<HubTab>('dashboard');
   const [telemetry, setTelemetry] = useState<HardwareTelemetry | null>(null);
+  const [history, setHistory] = useState<{
+    cpu: number[];
+    ram: number[];
+    gpu: number[];
+    temp: number[];
+  }>({ cpu: [], ram: [], gpu: [], temp: [] });
+
   const [junk, setJunk] = useState<JunkCategory[]>([]);
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [drivers, setDrivers] = useState<DriverInfo[]>([]);
   const [memory, setMemory] = useState<MemoryOverview | null>(null);
   const [optimizingRam, setOptimizingRam] = useState(false);
 
-  // Auto-updater state
   const [availableUpdate, setAvailableUpdate] = useState<Awaited<ReturnType<typeof check>> | null>(null);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -92,42 +98,60 @@ export function App() {
   }, []);
 
   const refreshTelemetry = useCallback(async () => {
-    setTelemetry(await api.getHardwareTelemetry());
+    const t = await api.getHardwareTelemetry();
+    setTelemetry(t);
+    const maxTemp = t.sensors.reduce((m, s) => Math.max(m, s.temp_c), 0);
+    setHistory((prev) => ({
+      cpu: [...prev.cpu.slice(-23), t.cpu_usage_percent],
+      ram: [...prev.ram.slice(-23), t.ram_used_percent],
+      gpu: [...prev.gpu.slice(-23), t.gpu?.usage_percent ?? 0],
+      temp: [...prev.temp.slice(-23), maxTemp],
+    }));
   }, []);
 
+  // Initial background load (non-blocking async commands)
   useEffect(() => {
+    refreshTelemetry();
     refreshJunk();
     refreshApps();
     refreshDrivers();
-    refreshMemory();
-    refreshTelemetry();
     checkForUpdates(false);
+  }, [refreshTelemetry, refreshJunk, refreshApps, refreshDrivers, checkForUpdates]);
 
+  // Lightweight telemetry polling (only polls heavy process list when on Memory tab)
+  useEffect(() => {
+    if (activeTab === 'memory') {
+      refreshMemory();
+    }
     const timer = setInterval(() => {
       refreshTelemetry();
-      refreshMemory();
-    }, 2500);
+      if (activeTab === 'memory') {
+        refreshMemory();
+      }
+    }, 2000);
 
     return () => clearInterval(timer);
-  }, [refreshJunk, refreshApps, refreshDrivers, refreshMemory, refreshTelemetry, checkForUpdates]);
+  }, [activeTab, refreshTelemetry, refreshMemory]);
 
   const handleQuickOptimizeRam = async () => {
     setOptimizingRam(true);
     try {
       await api.optimizeMemory();
-      await refreshMemory();
       await refreshTelemetry();
+      if (activeTab === 'memory') {
+        await refreshMemory();
+      }
     } finally {
       setOptimizingRam(false);
     }
   };
 
   const navItems: { id: HubTab; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'dashboard', label: 'Central Gamer', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Painel', icon: LayoutDashboard },
     { id: 'cleaner', label: 'Limpeza & Espaço', icon: Trash2 },
     { id: 'apps', label: 'Jogos & Apps', icon: Gamepad2 },
     { id: 'drivers', label: 'Drivers & GPU', icon: HardDrive },
-    { id: 'memory', label: 'Boost de RAM', icon: MemoryStick },
+    { id: 'memory', label: 'Memória RAM', icon: MemoryStick },
     { id: 'thermals', label: 'Sensores & Temp', icon: Flame },
   ];
 
@@ -136,31 +160,30 @@ export function App() {
   const maxTemp = telemetry?.sensors.reduce((m, s) => Math.max(m, s.temp_c), 0) ?? 0;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#0B0D10] text-zinc-200">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#0B0D10] text-zinc-200 select-none">
       {/* Sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-[#222834] bg-[#0F1217]">
-        {/* Brand Header */}
-        <div className="border-b border-[#222834] px-4 py-4">
-          <div className="overflow-hidden rounded-lg border border-[#222834] bg-[#0B0D10]">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-[#222834] bg-[#0F1217]">
+        <div className="border-b border-[#222834] px-3.5 py-3.5">
+          <div className="overflow-hidden rounded-md border border-[#222834] bg-[#0B0D10]">
             <img
               src={voltRigLogo}
               alt="VoltRig"
-              className="h-14 w-full object-cover object-center"
+              draggable={false}
+              className="h-12 w-full object-cover object-center"
             />
           </div>
-          <div className="mt-2.5 flex items-center justify-between px-1">
-            <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-              {isTauriRuntime() ? 'DESKTOP NATIVO' : 'MODO PREVIEW'}
+          <div className="mt-2 flex items-center justify-between px-0.5">
+            <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+              {isTauriRuntime() ? 'DESKTOP' : 'PREVIEW'}
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#B6F500]">
               <ShieldCheck className="h-3 w-3" />
-              100% LOCAL
+              LOCAL
             </span>
           </div>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-0.5 p-2.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -168,7 +191,7 @@ export function App() {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition cursor-pointer ${
+                className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition cursor-pointer ${
                   active
                     ? 'border-l-2 border-[#B6F500] bg-[#181D26] text-white'
                     : 'border-l-2 border-transparent text-zinc-400 hover:bg-[#151921] hover:text-zinc-100'
@@ -181,15 +204,15 @@ export function App() {
           })}
         </nav>
 
-        {/* Hardware Live Strip */}
-        <div className="mx-3 mb-2 rounded-lg border border-[#222834] bg-[#0B0D10] p-3.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-              Telemetria ao Vivo
+        {/* Live Telemetry Strip */}
+        <div className="mx-2.5 mb-2 rounded-md border border-[#222834] bg-[#0B0D10] p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              AO VIVO
             </span>
-            <span className="h-2 w-2 rounded-full bg-[#B6F500]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#B6F500]" />
           </div>
-          <div className="space-y-2 text-xs">
+          <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-zinc-400">CPU</span>
               <span className="font-mono-tech font-bold text-white">
@@ -208,46 +231,46 @@ export function App() {
                 {telemetry?.gpu?.usage_percent != null ? `${telemetry.gpu.usage_percent}%` : 'N/D'}
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-[#1D222D] pt-2">
-              <span className="text-zinc-400">Temp. Máx</span>
+            <div className="flex items-center justify-between border-t border-[#1D222D] pt-1.5">
+              <span className="text-zinc-400">Temp</span>
               <span
                 className={`font-mono-tech font-bold ${
                   maxTemp >= 82 ? 'text-red-400' : maxTemp >= 70 ? 'text-amber-400' : 'text-[#B6F500]'
                 }`}
               >
-                {maxTemp > 0 ? `${maxTemp.toFixed(1)} °C` : '—'}
+                {maxTemp > 0 ? `${maxTemp.toFixed(1)}°C` : '—'}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Version & Manual Update Check */}
-        <div className="border-t border-[#222834] px-4 py-2.5">
+        {/* Version & Update Check */}
+        <div className="border-t border-[#222834] px-3.5 py-2">
           <button
             onClick={() => checkForUpdates(true)}
             disabled={checkingUpdate}
             className="flex w-full items-center justify-between text-[11px] text-zinc-500 transition hover:text-[#B6F500] cursor-pointer"
           >
-            <span className="font-mono-tech">v0.1.0</span>
+            <span className="font-mono-tech">v0.1.1</span>
             <span className="inline-flex items-center gap-1">
               <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
-              {checkingUpdate ? 'Verificando...' : 'Buscar Updates'}
+              {checkingUpdate ? 'Verificando...' : 'Updates'}
             </span>
           </button>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-6 lg:p-8">
-        <div className="mx-auto max-w-6xl space-y-5">
+      {/* Main Content — Full Width */}
+      <main className="flex-1 overflow-y-auto p-5">
+        <div className="space-y-4">
           {availableUpdate && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B6F500]/50 bg-[#B6F500]/10 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#B6F500]/50 bg-[#B6F500]/10 px-4 py-2.5">
               <div className="text-sm text-white">
                 Nova versão disponível: <strong className="font-mono-tech text-[#B6F500]">v{availableUpdate.version}</strong>
               </div>
               <button
                 onClick={installUpdate}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#B6F500] px-3.5 py-1.5 text-xs font-bold uppercase text-[#0B0D10] hover:bg-[#c8ff26] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-md bg-[#B6F500] px-3.5 py-1.5 text-xs font-bold uppercase text-[#0B0D10] hover:bg-[#c8ff26] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 Atualizar e Reiniciar
@@ -256,7 +279,7 @@ export function App() {
           )}
 
           {updateStatus && (
-            <div className="rounded-lg border border-[#222834] bg-[#11141A] px-4 py-2.5 text-xs text-zinc-300">
+            <div className="rounded-md border border-[#222834] bg-[#11141A] px-4 py-2 text-xs text-zinc-300">
               {updateStatus}
             </div>
           )}
@@ -264,9 +287,11 @@ export function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               telemetry={telemetry}
+              history={history}
               junk={junk}
               appsCount={appsCount}
               gamesCount={gamesCount}
+              driversCount={drivers.length}
               onNavigate={setActiveTab}
               onQuickOptimizeRam={handleQuickOptimizeRam}
               optimizingRam={optimizingRam}

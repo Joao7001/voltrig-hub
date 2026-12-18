@@ -3,58 +3,83 @@
 use pc_optimizer_core::{apps, cleaner, drivers, memory, sensors};
 
 #[tauri::command]
-fn scan_junk() -> Vec<cleaner::JunkCategory> {
-    cleaner::scan_junk_categories()
+async fn scan_junk() -> Result<Vec<cleaner::JunkCategory>, String> {
+    tauri::async_runtime::spawn_blocking(cleaner::scan_junk_categories)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn clean_junk_paths(paths: Vec<String>) -> cleaner::CleanResult {
-    cleaner::clean_paths(paths)
+async fn clean_junk_paths(paths: Vec<String>) -> Result<cleaner::CleanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || cleaner::clean_paths(paths))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn scan_large_files(root_path: Option<String>, min_size_mb: u64) -> Vec<cleaner::LargeFileEntry> {
-    cleaner::scan_large_files(root_path, min_size_mb, 80)
+async fn scan_large_files(
+    root_path: Option<String>,
+    min_size_mb: u64,
+) -> Result<Vec<cleaner::LargeFileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || cleaner::scan_large_files(root_path, min_size_mb, 80))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn list_installed_apps() -> Vec<apps::InstalledApp> {
-    apps::list_installed_apps()
+async fn list_installed_apps() -> Result<Vec<apps::InstalledApp>, String> {
+    tauri::async_runtime::spawn_blocking(apps::list_installed_apps)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn uninstall_app(uninstall_cmd: String) -> apps::UninstallResult {
-    apps::run_uninstall(&uninstall_cmd)
+async fn uninstall_app(uninstall_cmd: String) -> Result<apps::UninstallResult, String> {
+    tauri::async_runtime::spawn_blocking(move || apps::run_uninstall(&uninstall_cmd))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn list_drivers() -> Vec<drivers::DriverInfo> {
-    drivers::list_drivers()
+async fn list_drivers() -> Result<Vec<drivers::DriverInfo>, String> {
+    tauri::async_runtime::spawn_blocking(drivers::list_drivers)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn trigger_driver_update() -> drivers::DriverUpdateResult {
-    drivers::trigger_system_driver_update()
+async fn trigger_driver_update() -> Result<drivers::DriverUpdateResult, String> {
+    tauri::async_runtime::spawn_blocking(drivers::trigger_system_driver_update)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn get_memory_overview() -> memory::MemoryOverview {
-    memory::get_memory_overview(25)
+async fn get_memory_overview() -> Result<memory::MemoryOverview, String> {
+    tauri::async_runtime::spawn_blocking(|| memory::get_memory_overview(25))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn optimize_memory() -> memory::MemoryOptimizeResult {
-    memory::optimize_memory()
+async fn optimize_memory() -> Result<memory::MemoryOptimizeResult, String> {
+    tauri::async_runtime::spawn_blocking(memory::optimize_memory)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn kill_process(pid: u32) -> Result<String, String> {
-    memory::kill_process_safe(pid)
+async fn kill_process(pid: u32) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || memory::kill_process_safe(pid))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn get_hardware_telemetry() -> sensors::HardwareTelemetry {
-    sensors::get_hardware_telemetry()
+async fn get_hardware_telemetry() -> Result<sensors::HardwareTelemetry, String> {
+    tauri::async_runtime::spawn_blocking(sensors::get_hardware_telemetry)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn main() {

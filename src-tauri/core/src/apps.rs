@@ -122,7 +122,7 @@ fn scan_windows_registry_apps() -> Vec<InstalledApp> {
       ConvertTo-Json -Compress
     "#;
 
-    let output = Command::new("powershell")
+    let output = crate::hidden_command("powershell")
         .args(["-NoProfile", "-Command", script])
         .output();
 

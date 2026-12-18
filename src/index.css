@@ -15,7 +15,14 @@ body {
   background-color: #0B0D10;
   color: #E5E7EB;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+input, pre, textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .font-display {

@@ -57,7 +57,7 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
     "#;
 
     let mut list = Vec::new();
-    if let Ok(out) = Command::new("powershell")
+    if let Ok(out) = crate::hidden_command("powershell")
         .args(["-NoProfile", "-Command", script])
         .output()
     {
@@ -99,7 +99,7 @@ fn list_drivers_windows() -> Vec<DriverInfo> {
 #[cfg(not(target_os = "windows"))]
 fn list_drivers_linux() -> Vec<DriverInfo> {
     let mut list = Vec::new();
-    if let Ok(out) = Command::new("lspci").args(["-k"]).output() {
+    if let Ok(out) = crate::hidden_command("lspci").args(["-k"]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         let mut current_name = String::new();
         let mut current_cls = String::new();
@@ -143,8 +143,8 @@ pub fn trigger_system_driver_update() -> DriverUpdateResult {
     #[cfg(target_os = "windows")]
     {
         // 1. Trigger Windows Update scan + Winget upgrades
-        let win_up = Command::new("UsoClient").arg("StartScan").output();
-        let winget = Command::new("winget")
+        let win_up = crate::hidden_command("UsoClient").arg("StartScan").output();
+        let winget = crate::hidden_command("winget")
             .args(["upgrade", "--all", "--accept-source-agreements", "--accept-package-agreements"])
             .output();
 

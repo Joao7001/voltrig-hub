@@ -54,7 +54,7 @@ fn temp_status(t: f32) -> String {
 }
 
 fn query_nvidia_gpu() -> Option<GpuTelemetry> {
-    let out = Command::new("nvidia-smi")
+    let out = crate::hidden_command("nvidia-smi")
         .args([
             "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
             "--format=csv,noheader,nounits",
@@ -78,13 +78,23 @@ fn query_nvidia_gpu() -> Option<GpuTelemetry> {
     None
 }
 
+use std::sync::{Mutex, OnceLock};
+
+static SYS_STATE: OnceLock<Mutex<System>> = OnceLock::new();
+
 pub fn get_hardware_telemetry() -> HardwareTelemetry {
-    let mut sys = System::new_with_specifics(
-        RefreshKind::nothing()
-            .with_cpu(CpuRefreshKind::everything())
-            .with_memory(sysinfo::MemoryRefreshKind::everything()),
-    );
-    std::thread::sleep(std::time::Duration::from_millis(120));
+    let mutex = SYS_STATE.get_or_init(|| {
+        let mut s = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(CpuRefreshKind::everything())
+                .with_memory(sysinfo::MemoryRefreshKind::everything()),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        s.refresh_cpu_all();
+        Mutex::new(s)
+    });
+
+    let mut sys = mutex.lock().unwrap_or_else(|e| e.into_inner());
     sys.refresh_cpu_all();
     sys.refresh_memory();
 

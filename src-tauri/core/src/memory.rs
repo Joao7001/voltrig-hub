@@ -129,7 +129,7 @@ pub fn optimize_memory() -> MemoryOptimizeResult {
         }
         [System.GC]::Collect()
         "#;
-        let _ = std::process::Command::new("powershell")
+        let _ = crate::hidden_command("powershell")
             .args(["-NoProfile", "-Command", script])
             .output();
     }
