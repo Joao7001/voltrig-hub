@@ -147,7 +147,7 @@ export function DashboardView({
   const bannerUrl = featuredGame ? getGameBannerUrl(featuredGame) : null;
 
   return (
-    <div className="relative grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+    <div className="relative grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
       {/* Boost Configuration Modal */}
       {boostModalOpen && featuredGame && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">

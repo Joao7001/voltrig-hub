@@ -10,11 +10,11 @@
 
 <p align="center">
   <a href="https://github.com/Joao7001/voltrig-hub/releases/latest">
-    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
-  </a>
-  <img src="https://img.shields.io/badge/100%25%20Local-Zero%20Telemetria-B6F500?style=for-the-badge&labelColor=0A0C0F" alt="100% Local" />
-  <img src="https://img.shields.io/badge/Auto--Update-Integrado-10B981?style=for-the-badge&labelColor=0A0C0F" alt="Auto-Update Integrado" />
-  <img src="https://img.shields.io/badge/Tauri%20v2-Rust%20%2B%20React-F59E0B?style=for-the-badge&labelColor=0A0C0F" alt="Tauri v2 + Rust + React" />
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" />
+  </a>&nbsp;
+  <img src="https://img.shields.io/badge/100%25%20Local-Zero%20Telemetria-B6F500?style=flat-square&labelColor=0A0C0F" alt="100% Local" />&nbsp;
+  <img src="https://img.shields.io/badge/Auto--Update-Integrado-10B981?style=flat-square&labelColor=0A0C0F" alt="Auto-Update Integrado" />&nbsp;
+  <img src="https://img.shields.io/badge/Tauri%20v2-Rust%20%2B%20React-F59E0B?style=flat-square&labelColor=0A0C0F" alt="Tauri v2 + Rust + React" />
 </p>
 
 ---
@@ -25,6 +25,25 @@
 - **[Ver Todas as Versões / Releases (.exe e .msi)](https://github.com/Joao7001/voltrig-hub/releases/latest)**
 
 > **Atualização Automática Integrada:** O VoltRig verifica novas versões automaticamente ao abrir (via GitHub Releases assinado digitalmente) e permite atualizar com **1 clique** sem precisar baixar manualmente de novo.
+
+---
+
+## Telas do Aplicativo
+
+### Visão Geral (Home Gamer & Boost & Jogar)
+![Visão Geral — VoltRig](docs/screenshots/home.png)
+
+### Limpeza & Espaço em Disco
+![Limpeza & Espaço — VoltRig](docs/screenshots/cleaner.png)
+
+### Desinstalar Apps & Jogos
+![Desinstalar Apps & Jogos — VoltRig](docs/screenshots/apps.png)
+
+### Memória RAM & Processos
+![Memória RAM — VoltRig](docs/screenshots/memory.png)
+
+### Sensores, Temperaturas & GPU
+![Sensores & GPU — VoltRig](docs/screenshots/sensors.png)
 
 ---
 

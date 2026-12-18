@@ -316,8 +316,8 @@ export function App() {
       </header>
 
       {/* Main Scrollable Content */}
-      <main className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto max-w-[1360px] space-y-5">
+      <main className="flex flex-1 flex-col overflow-y-auto px-6 py-5">
+        <div className="flex w-full flex-1 flex-col space-y-5">
           {availableUpdate && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#B6F500]/50 bg-[#B6F500]/10 px-4 py-2.5">
               <div className="text-sm text-white">
